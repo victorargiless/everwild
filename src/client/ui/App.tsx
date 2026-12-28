@@ -10,8 +10,8 @@ import type { SavedWorld } from '../../sim/save'
 import { EYES, PANTS, CLOAKS, HAIRS, SKINS, TUNICS } from '../entities/Body'
 import type { Game } from '../Game'
 import { localStore } from '../net/idb'
-import { DEFAULT_LOOK, LOOK_N } from '../../shared/protocol'
-import { get, persist, set, useUi, type Guide, type Quality, type Settings } from '../store'
+import { DEFAULT_LOOK, LOOK_N, type Shared } from '../../shared/protocol'
+import { get, persist, set, token, useUi, type Guide, type Quality, type Settings } from '../store'
 import { Letter } from './Letter'
 import { TONES, toneCss } from '../world/pieces'
 
@@ -52,8 +52,10 @@ function Seg<T extends string | number>({ v, opts, on, label }: { v: T; opts: [T
 type Page = 'menu' | 'nuevo' | 'mundos' | 'amigo' | 'aspecto' | 'ajustes'
 function Title({ game }: P) {
   const [page, go] = useState<Page>(INVITED.length === 6 ? 'amigo' : 'menu'), [worlds, setW] = useState<SavedWorld[]>([]), [noSave, setNo] = useState(false), error = useUi((s) => s.error)
+  const [shared, setSh] = useState<Shared[]>([])
   const load = () => localStore.list().then(setW, () => setNo(true))
-  useEffect(() => { void load() }, [])
+  useEffect(() => { void load(); if (__COOP__) void myShared().then(setSh) }, [])
+  const join = (code: string) => game.playRemote(HERE, { code }), last = shared.reduce<Shared | null>((a, w) => (!a || w.saved > a.saved ? w : a), null), solo = worlds[0] && !(last && last.saved > worlds[0].saved) ? worlds[0] : null
   const to = (p: Page) => { set({ error: null }); game.titleView = p === 'aspecto' ? 'look' : 'home'; go(p) }
   useEffect(() => () => { game.titleView = 'home' }, [game])
   const open = async (id: string) => { try { const w = await localStore.get(id); if (w) await game.playLocal(w) } catch (e) { set({ busy: null, error: (e as Error).message }) } }
@@ -63,9 +65,10 @@ function Title({ game }: P) {
       <h1>Everwild</h1>
       <p className="lead">Una tierra nueva entre las nubes. Constrúyela.</p>
       <nav className="menu">
-        {worlds[0] && <button type="button" onClick={() => open(worlds[0].id)}>Continuar<small>{worlds[0].name}, día {worlds[0].day}</small></button>}
+        {solo ? <button type="button" onClick={() => open(solo.id)}>Continuar<small>{solo.name}, día {solo.day}</small></button>
+          : last && <button type="button" onClick={() => join(last.code)}>Continuar<small>{last.name}, día {last.day}{last.friends.length > 0 && `, con ${last.friends.join(' y ')}`}{last.here.length > 0 && '. Hay alguien dentro'}</small></button>}
         <button type="button" onClick={() => to('nuevo')}>Mundo nuevo</button>
-        {worlds.length > 1 && <button type="button" onClick={() => to('mundos')}>Mis mundos</button>}
+        {worlds.length + shared.length > 0 && <button type="button" onClick={() => to('mundos')}>Mis mundos</button>}
         {__COOP__ && <button type="button" onClick={() => to('amigo')}>Jugar con un amigo</button>}
         <button type="button" onClick={() => to('aspecto')}>Personaje</button>
         <button type="button" onClick={() => to('ajustes')}>Ajustes</button>
@@ -73,7 +76,7 @@ function Title({ game }: P) {
       {noSave && <p className="note" style={{ marginTop: 16, maxWidth: '27rem' }}>Este navegador no deja guardar datos. Puedes jugar, pero el mundo se perderá al cerrar.</p>}
     </>}
     {page === 'nuevo' && <NewWorld back={() => to('menu')} go={(n, s, d) => void game.newLocal(n, s, d)} />}
-    {page === 'mundos' && <section className="sheet"><h2>Mis mundos</h2><ul className="worlds">{worlds.map((w) => <World key={w.id} w={w} open={() => open(w.id)} del={() => localStore.del(w.id).then(load)} />)}</ul><button type="button" className="back" onClick={() => to('menu')}>Volver</button></section>}
+    {page === 'mundos' && <section className="sheet"><h2>Mis mundos</h2>{shared.length > 0 && <><h3>Con amigos</h3><ul className="worlds">{shared.map((w) => <SharedWorld key={w.code} w={w} open={() => join(w.code)} del={() => void myShared(w.code).then(setSh)} />)}</ul></>}{shared.length > 0 && worlds.length > 0 && <h3>En solitario</h3>}<ul className="worlds">{worlds.map((w) => <World key={w.id} w={w} open={() => open(w.id)} del={() => localStore.del(w.id).then(load)} />)}</ul><button type="button" className="back" onClick={() => to('menu')}>Volver</button></section>}
     {page === 'amigo' && <Coop game={game} back={() => to('menu')} />}
     {page === 'aspecto' && <LookPage game={game} back={() => to('menu')} />}
     {page === 'ajustes' && <section className="sheet"><h2>Ajustes</h2><SettingsForm game={game} /><button type="button" className="back" onClick={() => to('menu')}>Volver</button></section>}
@@ -83,6 +86,14 @@ function World({ w, open, del }: { w: SavedWorld; open: () => void; del: () => v
   const [ask, setAsk] = useState(false)
   return <li><button type="button" className="w" onClick={open}><b>{w.name}</b><small>Día {w.day}. Guardado el {new Date(w.saved).toLocaleString('es-ES', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</small></button>
     {ask ? <><button type="button" className="del" onClick={del}>Borrar para siempre</button><button type="button" className="del" onClick={() => setAsk(false)}>No</button></> : <button type="button" className="del" onClick={() => setAsk(true)}>Borrar</button>}</li>
+}
+/** Los mundos compartidos en los que ha jugado este navegador. Sin servidor de internet, la lista queda vacía. */
+const HERE = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
+async function myShared(quitar?: string): Promise<Shared[]> { if (import.meta.env.MODE === 'artifact') return []; try { const r = await fetch('/mundos', { method: 'POST', body: JSON.stringify({ token, quitar }) }), l = r.ok ? await r.json() : []; return Array.isArray(l) ? l : [] } catch { return [] } }
+function SharedWorld({ w, open, del }: { w: Shared; open: () => void; del: () => void }) {
+  const [ask, setAsk] = useState(false)
+  return <li><button type="button" className="w" onClick={open}><b>{w.name}</b><small>Día {w.day}{w.friends.length > 0 && `. Con ${w.friends.join(' y ')}`}. {w.here.length > 0 ? `Dentro ahora: ${w.here.join(' y ')}` : `Código ${w.code}`}</small></button>
+    {ask ? <><button type="button" className="del" onClick={del}>Quitar de mi lista</button><button type="button" className="del" onClick={() => setAsk(false)}>No</button></> : <button type="button" className="del" onClick={() => setAsk(true)}>Quitar</button>}</li>
 }
 function NewWorld({ back, go }: { back: () => void; go: (n: string, s: string, d: number) => void }) {
   const [n, setN] = useState(''), [s, setS] = useState(''), [d, setD] = useState(24)

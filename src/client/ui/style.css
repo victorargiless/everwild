@@ -233,3 +233,5 @@ body{font-variant-numeric:lining-nums}
 .load .wait{margin-top:1.2rem;color:var(--dim);max-width:22rem;text-align:center;line-height:1.5}.load .wait a{color:var(--amber);display:inline-block;padding:.6rem}
 
 .load .step { margin: 14px 24px 0; font-size: 13px; line-height: 1.5; opacity: .55; text-align: center; overflow-wrap: anywhere }
+
+.sheet h3{font:400 1.15rem/1.2 var(--title);color:var(--amber);margin:.4rem 0 .5rem}.sheet h3~.worlds{max-height:32vh}

@@ -3,7 +3,7 @@
   "name": "everwild",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/ws"] },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/ws", "/mundos"] },
   "durable_objects": { "bindings": [{ "name": "MUNDOS", "class_name": "Mundo" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mundo"] }],
   "observability": { "enabled": true }

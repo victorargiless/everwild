@@ -1,6 +1,12 @@
 # Progreso · versión 0.8.2
 
 
+## 0.12.3 — Lista de mundos con amigos
+
+- «Continuar» y «Mis mundos» enseñan los mundos compartidos en los que ha jugado este navegador; ya no hace falta el código para volver.
+- Los mundos creados antes de este cambio se recuperan solos la primera vez que se abre el menú.
+- La lista va ligada al navegador: con otro equipo o borrando los datos hay que entrar una vez con el código.
+
 ## 0.12.2 — Modo básico
 
 - Tercer aspecto, «Básicos»: colores lisos, sin sombras. Entra solo si el navegador dibuja sin tarjeta gráfica, si una carga anterior no terminó o si preparar los gráficos pasa de 14 s.

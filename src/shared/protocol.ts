@@ -52,6 +52,8 @@ export type ClientMsg =
   | { t: 'look'; look: Look; name: string }
   | { t: 'save' }
 
+/** Un mundo compartido en la lista de alguien que ha jugado en él. */
+export interface Shared { code: string; name: string; day: number; saved: number; friends: string[]; here: string[] }
 export type ServerMsg =
   | { t: 'welcome'; me: PlayerState; inv: Stack[]; vit: Vitals; world: WorldInfo; players: PlayerState[]; fresh: boolean }
   | { t: 'snap'; now: number; hour: number; day: number; players: PlayerState[]; creatures: CreatureState[] }

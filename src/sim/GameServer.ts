@@ -78,6 +78,8 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
   }
 
   get count() { return this.players.size }
+  /** Quién está dentro ahora mismo. */
+  get here() { return [...this.players.values()].map((p) => p.name) }
   private get gameHours() { return this.w.day * 24 + this.w.hour }
 
   info(): WorldInfo {
