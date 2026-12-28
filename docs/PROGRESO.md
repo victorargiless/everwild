@@ -1,0 +1,52 @@
+# Progreso · versión 0.8.2
+
+
+## 0.11.0 · Tierras propias y en internet
+- Ocho cosas nuevas que solo salen en su tierra: higos chumbos y fósiles (Cañón Rojo), arándanos (Tierras Blancas), ámbar (Castañas), trigo (Praderas), perlas (Mil Lagos), trufas (Setas) y piñas (Bosque Hondo). Dos platos (pan y piñones) y tres piezas (peana con fósil, farol de ámbar y concha con perla). Se reparten con un azar aparte: las partidas guardadas no cambian.
+- Al entrar en una tierra se dice qué hay solo allí, y en el mapa hay un álbum «Solo aquí».
+- Caja de objetivo más pequeña y transparente.
+- Servidor para Cloudflare (`worker/`): cada mundo es un Durable Object, se guarda allí y tiene copias de los últimos cinco días. Enlace de invitación `?mundo=CÓDIGO`.
+
+## 0.10.1 · Pasos
+- Pasos nuevos (talón, punta y un leve crujido según el suelo), unos 17 dB más bajos que los anteriores. Comer tiene su propio sonido.
+
+## 0.10.0 · Personaje
+- Arreglado: el casquete del pelo bajaba hasta los ojos en cinco de los seis peinados. La línea del pelo se calcula ahora por ángulo.
+- 18 peinados, 14 colores de pelo, 5 barbas, 5 expresiones, 7 colores de ojos, 6 detalles, 6 tocados, 4 formas de capa, pantalón, altura y mochila. Botones para girar y para elegir al azar.
+- Las partidas y personajes de antes siguen valiendo: lo que falte toma su valor por defecto. Protocolo 25.
+
+## Programa de Windows
+- `Everwild.exe` (`tools/exe.mjs`): servidor y juego en un archivo. Abre una ventana de Edge o Chrome sin barras. Guarda en `Juegos guardados\\Everwild`. A solas no abre la red; al compartir un mundo escucha en el puerto 47832.
+- Comprobado en Wine: arranca, crea un mundo compartido, lo guarda y se cierra solo. Sin comprobar: la ventana en un Windows real. No está firmado: el Control inteligente de aplicaciones de Windows 11 lo bloquea.
+
+## 0.9.0 · Aspecto realista
+- Nuevo aspecto por defecto: suelo, roca, corteza y losas con materiales fotografiados y relieve; colinas en pendiente en vez de escalones (solo a la vista: las reglas del mundo no cambian); orillas que se hunden en el agua; pinos por pisos; hierba más alta; luz continua; bordes suavizados y más resolución en móvil. Letra Alegreya en los títulos.
+- El aspecto de píxeles sigue disponible en Ajustes («Gráficos realistas»).
+- Quitados los ruidos continuos de viento, hojas, agua y fuego. Quedan pájaros, grillos, gotas y el crepitar suelto junto a una hoguera.
+- Prólogo: en la última escena el personaje ya está de pie.
+- Resolución a elegir: Baja, Media, Alta y 4K (3840×2160 reales, también en pantallas menores); baja sola si el equipo no llega.
+- Sin comprobar: velocidad en móviles y tarjetas gráficas reales. Los personajes y animales siguen siendo estilizados.
+
+## Funciona y está probado
+- Partida completa jugada por un programa con teclado y ratón, sin atajos (`tests/play.py`): 30 pasos de historia, la cueva de Vera, casa, caballo, puente colgante, cumbre, faro, final, salida a tierras lejanas, cofre, guardar y volver.
+- Dos navegadores en el mismo mundo (`tests/coop_browser.py`) y reglas de dúo: caballo para dos y faro entre dos (`tests/duo.test.ts`).
+- Mundo sin fin: suelo, árboles, caminos y construcción comprobados hasta a 90 km (`tests/world.test.ts`).
+- Guardados de versiones anteriores: se convierten.
+- Viajes largos: el refugio de Vera está a unos 800 m del campamento y la Cumbre Blanca a unos 750 m del punto de partida, con caminos antiguos entre ellos. La guía va por etapas.
+- Cuevas con interior: se entra, hay hierro, cristales, pinturas, a veces un lago, y un cofre al fondo. Comprobado que en todas las de la zona de prueba se llega al cofre.
+- Árboles gigantes para ver de lejos y círculos de piedra que señalan cuevas. Un solo mapa: a color lo explorado, en gris lo que falta; se arrastra y se acerca.
+- Siete tierras (bosque, nieve, castañas, praderas, lagos, cañón y setas), con materiales y sitios que solo hay en cada una, puentes y muelles.
+- Dibujo: resplandor, sombra de contacto, sombras de nubes, agua con profundidad y partículas por tierra.
+- Prólogo de cinco escenas contado por la abuela. Ella pone la voz al prólogo y lee su carta (se puede quitar en Ajustes).
+- 15 niveles. Del 5 en adelante hacen falta puntos y un reto.
+
+## Límites conocidos
+- Las cuevas llegan hasta unos 30 km al este; más allá sigue el mundo, pero sin cuevas.
+- Por poniente y por el sur del valle hay acantilado; el mundo sigue sin fin hacia el norte, el este y el sur del bosque.
+- La versión del enlace es para una persona. Para dos hace falta ejecutar el servidor de este proyecto o alojarlo en internet.
+- No se ha medido la fluidez en un ordenador con tarjeta gráfica. Si va justo, el juego agranda el píxel solo.
+- El caballo para dos está probado en las reglas del servidor, no con dos personas reales.
+
+## Pendiente
+- Personajes con vuestro aspecto, a partir de fotos.
+- Alojar el servidor para jugar por internet.

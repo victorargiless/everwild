@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-artifact
+saves
+salida
+.wrangler
+__pycache__
