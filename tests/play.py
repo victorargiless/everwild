@@ -130,8 +130,7 @@ if __name__ == '__main__':
         go(pg, SX + 3, SZ + 5.6, .4); pg.mouse.move(*r.ev(AT, [SX + 2.5, SZ + 4.06])); r.tick(2); shot(pg, 'p_obra'); r.off(); r.gather('tablon', 9); go(pg, SX + 3, SZ + 5.4, .8); 
         for x in range(4): r.put('puerta' if x == 1 else 'ventana' if x == 3 and r.have('resina') else 'pared', SX + 1.5 + x, SZ + 4.06)
         r.off(); r.gather('tablon', 12); r.gather('fibra', 12); go(pg, SX + 3, SZ + 5.4, .8); r.ev("()=>__ew.startBuild('tejado')"); pg.mouse.move(*r.ev(AT, [SX + 3.5, SZ + 3.5])); r.tick(2); shot(pg, 'p_fantasma')
-        for i, (x, z) in enumerate(cells):
-            r.put('tejado', x + .5, z + .5)
+        n0 = r.ev("()=>__ew.builds.count('tejado')"); r.put('tejado', SX + 3.5, SZ + 2.5); assert r.ev("()=>__ew.builds.count('tejado')") == n0 + 12, 'un clic cubre la casa'
         r.off(); at_step('hogar'); go(pg, SX + 3, SZ + 6.5, .8); shot(pg, 'p_casa')
         r.gather('tablon', 9); r.gather('tela', 4); r.gather('resina', 1); r.gather('rama', 1); go(pg, SX + 2.5, SZ + 2.6, .5); shot(pg, 'p_dentro0')
         r.put('cama', SX + 1.5, SZ + 2); r.put('comedor', SX + 4.5, SZ + 1.5); r.put('silla', SX + 3.5, SZ + 1.5); r.put('silla', SX + 4.5, SZ + 2.5); r.put('alfombra', SX + 3, SZ + 3) if False else None; r.put('lampara', SX + 1.5, SZ + 3.5); r.off(); shot(pg, 'p_dentro1')

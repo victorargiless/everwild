@@ -45,6 +45,14 @@ test('la casa cabe en el solar y las reglas de colocación se cumplen', () => {
   assert.equal(new Set(PIECES.map((p) => p.id)).size, PIECES.length)
 })
 
+test('el tejado se ajusta a la casa cerrada, con su forma, y no a una abierta', () => {
+  const t = new Terrain(3), k = solids(t), b = new Builds(t, k, pois(t)); let i = 0; const { x0, z0 } = SOLAR, X = x0 + 1, Z = z0 + 1
+  const inn = (x: number, z: number) => x >= 0 && z >= 0 && x < 4 && z < 4 && !(x > 1 && z > 1), add = (q: PieceId, x: number, z: number, r: number) => b.add({ id: `t${i++}`, k: q, x, z, r, v: 0 })
+  for (let x = 0; x <= 4; x++) for (let z = 0; z <= 4; z++) { if (inn(x, z) !== inn(x, z - 1)) add(x === 1 && z === 0 ? 'puerta' : 'pared', X + x, Z + z, 0); if (inn(x, z) !== inn(x - 1, z)) add('pared', X + x, Z + z, 1) }
+  const r = b.roofing(X, Z); assert.ok(r.house); assert.equal(r.cells.length, 12); assert.ok(r.cells.every(([x, z]) => inn(x - X, z - Z))); assert.ok(!b.roofing(X + 3, Z + 3).house, 'fuera no es casa')
+  b.add({ id: 'q', k: 'tejado', x: X, z: Z, r: 0, v: 0 }); assert.equal(b.roofing(X + 1, Z).cells.length, 11); const w = b.edge(0, X, Z)!; b.remove(w.id); assert.deepEqual(b.roofing(X + 1, Z), { cells: [[X + 1, Z]], house: false })
+})
+
 test('un mundo de la versión anterior se conserva; uno futuro o roto se rechaza', () => {
   const w = migrate({ v: 1, seed: 5, id: 'x', name: 'Mío', players: { a: { name: 'V', inv: [{ id: 'junco', n: 3 }, { id: 'semilla', n: 1 }] } }, step: 9 })
   assert.equal(w.v, 5); assert.equal(w.step, 0); assert.deepEqual(w.players.a.inv, [{ id: 'fibra', n: 3 }]); assert.throws(() => migrate({ v: 99, seed: 5 })); assert.throws(() => migrate('roto'))

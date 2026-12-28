@@ -222,9 +222,9 @@ function Hotbar({ game }: P) {
 function BuildBar({ game }: P) {
   const b = useUi((s) => s.build)!, touch = useUi((s) => s.touch), d = b.k && PIECE[b.k], tones = b.k ? TONES[b.k] : undefined
   return <div className="bb">
-    {d ? <><div className="bbp"><Pic game={game} id={b.k!} v={b.v} /></div><div className="bbt"><h3>{d.name}</h3><CostRow game={game} cost={d.cost} />{tones && <div className="tones" role="group" aria-label="Color">{tones.map((c, i) => <button type="button" key={i} aria-label={`Color ${i + 1}`} aria-pressed={i === b.v} style={{ background: toneCss(c) }} onClick={() => game.tone(i)} />)}</div>}</div></>
+    {d ? <><div className="bbp"><Pic game={game} id={b.k!} v={b.v} /></div><div className="bbt"><h3>{d.name}</h3><CostRow game={game} cost={(b.times ?? 1) > 1 ? Object.fromEntries(Object.entries(d.cost).map(([k, n]) => [k, n! * b.times!])) : d.cost} />{tones && <div className="tones" role="group" aria-label="Color">{tones.map((c, i) => <button type="button" key={i} aria-label={`Color ${i + 1}`} aria-pressed={i === b.v} style={{ background: toneCss(c) }} onClick={() => game.tone(i)} />)}</div>}</div></>
       : <div className="bbt"><h3>Quitar piezas</h3><p>{b.label ?? 'Apunta a lo que quieras quitar'}. Te devuelve todo el material.</p></div>}
-    <p className={b.why ? 'why' : 'why good'} role="status">{b.why ?? (d ? 'Aquí cabe' : 'Listo')}</p>
+    <p className={b.why ? 'why' : 'why good'} role="status">{b.why ?? (d ? b.label ?? 'Aquí cabe' : 'Listo')}</p>
     <div className="keys">{touch ? <><button type="button" className="go" onClick={() => game.place()}>{d ? 'Poner' : 'Quitar'}</button>{d && <button type="button" onClick={() => game.rotate()}>Girar</button>}<button type="button" onClick={() => game.panel('construir')}>Piezas</button>{d && <button type="button" onClick={() => game.startBuild(null)}>Borrar</button>}<button type="button" onClick={() => game.stopBuild()}>Salir</button></>
       : <><span><kbd>Clic</kbd> {d ? 'poner' : 'quitar'}</span>{d && <><span><kbd>R</kbd> girar</span>{tones && <span><kbd>C</kbd> color</span>}<span><kbd>X</kbd> quitar piezas</span></>}<span><kbd>B</kbd> piezas</span><span><kbd>Esc</kbd> salir</span></>}</div>
   </div>

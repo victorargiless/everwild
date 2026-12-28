@@ -243,15 +243,31 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
     const b: Built = { id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, k: d.id, x: m.x, z: m.z, r: m.r & 3, v: clamp(m.v, 0, (d.tones ?? 1) - 1), by: p.id }
     if (this.w.built.length >= 1500) return this.note(p, 'Ya no caben más construcciones en este mundo.')
     if (!this.reach(p, b)) return this.note(p, 'Queda demasiado lejos.')
+    if (d.id === 'tejado' && this.builds.room(b.x, b.z)) return this.cover(p, b)
     const why = this.builds.why(b); if (why) return this.note(p, why)
     for (const q of this.players.values()) if (d.solid && d.layer === 'objeto') { const c = centerOf(b); if (Math.hypot(q.p[0] - c[0], q.p[2] - c[1]) < 0.55) return this.note(p, 'Hay alguien ahí.') }
     if (!this.pay(p, d.cost)) return this.note(p, 'Te faltan materiales.')
     if (d.id === 'bancal' || d.id === 'colmena') b.at = this.gameHours + 24
     this.w.built.push(b); this.builds.add(b); this.dirty = true; this.cast({ t: 'built', b }); this.xp(p, worth(d.cost), 'construir'); this.tell(p)
   }
+  /** Un tejado a la medida de la casa. Si no llega el material, cubre lo que puede y dice cuánto falta. */
+  private cover(p: Player, b: Built) {
+    const { cells } = this.builds.roofing(b.x, b.z), cost = PIECE.tejado.cost; if (!cells.length) return this.note(p, 'Esta casa ya está cubierta.')
+    const free = 1500 - this.w.built.length; let n = 0
+    for (const [x, z] of cells) { if (n >= free || !this.pay(p, cost)) break; const q: Built = { ...b, id: `${b.id}${n.toString(36)}`, x, z, r: 0 }; this.w.built.push(q); this.builds.add(q); this.cast({ t: 'built', b: q }); n++ }
+    if (!n) return this.note(p, free <= 0 ? 'Ya no caben más construcciones en este mundo.' : 'Te faltan materiales.')
+    this.dirty = true; this.xp(p, worth(cost) * n, 'construir', n); this.tell(p); if (n < cells.length) { const f = cells.length - n; this.note(p, n >= free ? 'Ya no caben más construcciones en este mundo.' : `Faltan ${f} casillas por cubrir: ${costOf(cost).map(([k, c]) => `${ITEMS[k].name} ${c * f}`).join(' y ')}.`) }
+  }
   /** Quitar devuelve todo el material: probar no cuesta. */
   private raze(p: Player, id: string) {
     const b = this.builds.all.get(id); if (!b || !this.reach(p, b)) return
+    if (b.k === 'tejado') {
+      const L = this.builds.roofOf(b), cost = costOf(PIECE.tejado.cost), got = new Map<ItemId, number>(), gone = new Set<string>()
+      for (const q of L) { const back: [ItemId, number][] = []; for (const [k, n] of cost) if (this.give(p, k, n)) back.push([k, n]); if (back.length < cost.length) { for (const [k, n] of back) this.take(p, k, n); break } for (const [k, n] of back) got.set(k, (got.get(k) ?? 0) + n); gone.add(q.id) }
+      for (const i of gone) { this.builds.remove(i); this.cast({ t: 'razed', id: i }) } this.w.built = this.w.built.filter((q) => !gone.has(q.id)); this.dirty = true
+      if (gone.size) this.xp(p, -worth(PIECE.tejado.cost) * gone.size, 'construir', -gone.size); if (gone.size < L.length) this.note(p, 'La mochila está llena: el resto del tejado se queda puesto.')
+      return this.tell(p, [...got].map(([k, n]) => ({ id: k, n })))
+    }
     this.w.built = this.w.built.filter((q) => q.id !== id); this.builds.remove(id); this.dirty = true; this.cast({ t: 'razed', id }); this.xp(p, -worth(PIECE[b.k].cost), 'construir', -1); this.gift(p, costOf(PIECE[b.k].cost).map(([k, n]) => ({ id: k, n })))
   }
   private sleep(p: Player, id: string) {

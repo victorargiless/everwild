@@ -13,6 +13,9 @@ export function centerOf(b: Pick<Built, 'k' | 'x' | 'z' | 'r'>): [number, number
 
 const slotsOf = (b: Pick<Built, 'k' | 'x' | 'z' | 'r'>) => { const p = PIECE[b.k]; return p.layer === 'borde' ? [`b${b.r % 2}:${b.x}:${b.z}`] : cellsOf(b).map(([x, z]) => `${b.k === 'alfombra' ? 'a' : p.layer[0]}:${x}:${z}`) }
 
+/** Lo que cierra una casa. Las vallas y los adornos no sostienen un tejado. */
+const WALLS: PieceId[] = ['pared', 'ventana', 'puerta', 'muro', 'arco'], ROOM = 260
+
 /** Todo lo construido, con índice por casilla. Mismo código en servidor y cliente. */
 export class Builds {
   readonly all = new Map<string, Built>()
@@ -24,6 +27,18 @@ export class Builds {
   remove(id: string) { const b = this.all.get(id); if (!b) return; this.all.delete(id); for (const k of slotsOf(b)) if (this.slot.get(k) === id) this.slot.delete(k); this.refresh() }
   at(layer: 'suelo' | 'alfombra' | 'objeto' | 'techo', x: number, z: number) { const id = this.slot.get(`${layer[0]}:${x}:${z}`); return id ? this.all.get(id) : undefined }
   edge(side: 0 | 1, x: number, z: number) { const id = this.slot.get(`b${side}:${x}:${z}`); return id ? this.all.get(id) : undefined }
+
+  /** Las casillas de la casa que rodean las paredes, o null si por algún lado queda abierta. */
+  room(x: number, z: number): [number, number][] | null {
+    const y = this.y(x, z), seen = new Set([`${x}:${z}`]), L: [number, number][] = [[x, z]], wall = (s: 0 | 1, a: number, b: number) => { const e = this.edge(s, a, b); return !!e && WALLS.includes(e.k) }; if (y === VOID) return null
+    for (let i = 0; i < L.length; i++) { const [a, b] = L[i]; if (L.length > ROOM || Math.abs(this.y(a, b) - y) > 0.01) return null
+      for (const [s, p, q, m, n] of [[0, a, b, a, b - 1], [0, a, b + 1, a, b + 1], [1, a, b, a - 1, b], [1, a + 1, b, a + 1, b]] as [0 | 1, number, number, number, number][]) { const k = `${m}:${n}`; if (!seen.has(k) && !wall(s, p, q)) { seen.add(k); L.push([m, n]) } } }
+    return L.sort((p, q) => p[0] - q[0] || p[1] - q[1])
+  }
+  /** Lo que cubre un tejado puesto aquí: toda la casa si está cerrada; si no, una casilla. */
+  roofing(x: number, z: number): { cells: [number, number][]; house: boolean } { const r = this.room(x, z); return r ? { cells: r.filter(([a, b]) => !this.at('techo', a, b) && !this.why({ k: 'tejado', x: a, z: b, r: 0 })), house: true } : { cells: this.at('techo', x, z) ? [] : [[x, z]], house: false } }
+  /** Los trozos de tejado que se quitan juntos. */
+  roofOf(b: Built): Built[] { return (this.room(b.x, b.z) ?? [[b.x, b.z]]).map(([x, z]) => this.at('techo', x, z)).filter((q): q is Built => !!q) }
 
   /** Por qué no cabe, o null si cabe. */
   why(b: Pick<Built, 'k' | 'x' | 'z' | 'r'>): string | null {

@@ -1,6 +1,13 @@
 # Progreso · versión 0.8.2
 
 
+## 0.12.4 — Tejado a medida
+
+- Si las paredes cierran la casa, un clic la cubre entera con su forma. Si falta material, cubre lo que puede y dice cuánto queda.
+- Quitar un tejado así lo quita entero y devuelve el material.
+- Las aristas del tejado van por la diagonal correcta y los postes ya no asoman.
+- La partida completa automática (play.py) está adaptada, pero no se ha vuelto a pasar entera.
+
 ## 0.12.3 — Lista de mundos con amigos
 
 - «Continuar» y «Mis mundos» enseñan los mundos compartidos en los que ha jugado este navegador; ya no hace falta el código para volver.

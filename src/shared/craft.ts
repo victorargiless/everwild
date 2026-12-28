@@ -37,7 +37,7 @@ export const PIECES: Piece[] = [
   { id: 'pared', name: 'Pared', cat: 'Casa', note: 'Va en el borde de la casilla.', cost: { tablon: 2 }, layer: 'borde', solid: 2.2, tones: 6 },
   { id: 'ventana', name: 'Ventana', cat: 'Casa', note: 'De noche se ve encendida.', cost: { tablon: 2, resina: 1 }, layer: 'borde', solid: 2.2, tones: 6 },
   { id: 'puerta', name: 'Puerta', cat: 'Casa', note: 'Se abre sola al acercarse.', cost: { tablon: 3 }, layer: 'borde', tones: 6 },
-  { id: 'tejado', name: 'Tejado', cat: 'Casa', note: 'Las casillas juntas forman un tejado a cuatro aguas.', cost: { tablon: 1, fibra: 1 }, layer: 'techo', tones: 4 },
+  { id: 'tejado', name: 'Tejado', cat: 'Casa', note: 'Si las paredes cierran la casa, la cubre entera a su medida.', cost: { tablon: 1, fibra: 1 }, layer: 'techo', tones: 4 },
   { id: 'cama', name: 'Cama', cat: 'Muebles', note: 'Para dormir bajo techo.', cost: { tablon: 3, tela: 2 }, layer: 'objeto', d: 2, solid: 0.5, tones: 6 },
   { id: 'comedor', name: 'Mesa', cat: 'Muebles', note: 'Con mantel y dos tazas.', cost: { tablon: 2 }, layer: 'objeto', solid: 0.7, tones: 6 },
   { id: 'silla', name: 'Silla', cat: 'Muebles', note: 'Que haya una por persona.', cost: { tablon: 1 }, layer: 'objeto', solid: 0.5, tones: 6 },

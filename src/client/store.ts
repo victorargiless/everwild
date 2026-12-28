@@ -25,7 +25,7 @@ export interface Ui {
   /** Lo que falta para el objetivo. */
   plan: { needs: Need[]; missing: { id: ItemId; n: number }[]; tip: string | null } | null
   /** Modo construcción: pieza elegida, color y si cabe donde se apunta. */
-  build: { k: PieceId | null; v: number; why: string | null; label: string | null } | null
+  build: { k: PieceId | null; v: number; why: string | null; label: string | null; /** Piezas que pone un solo clic. */ times?: number } | null
   food: number; clean: number; rest: number; xp: number; st: Stats; seen: ItemId[]
   /** Plano de cine y frase de la Brasa en pantalla. */
   cine: { text: string; black: boolean } | null

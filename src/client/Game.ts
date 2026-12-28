@@ -132,7 +132,7 @@ export class Game {
   private async basic() { this.lite = true; this.setup('baja'); await this.setStyle('simple'); const n = { ...get().settings, quality: 'baja' as Quality, style: 'simple' as const }; set({ settings: n }); if (!this.card().soft) persist('settings', n) }
   /** La tarjeta que usa el navegador; si dibuja con el procesador, no puede con el aspecto completo. */
   private card() { const gl = this.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'), n = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; return { n, soft: /swiftshader|basic render|llvmpipe|softpipe|software/i.test(n) } }
-  lite = false
+  lite = false; private knock = 0
   async init(seed = hashString('everwild')) {
     const s = get().settings, q = new URLSearchParams(location.search), stuck = recall<{ n: number }>('arranque', { n: 0 }).n > 0, test = q.has('manual'), card = this.card()
     this.lite = q.has('ligero') || (!test && (stuck || s.style === 'simple' || (card.soft && !s.picked)))
@@ -227,8 +227,8 @@ export class Game {
       case 'back': if (m.id[0] === 'd') { this.view.solids.off.delete(m.id); this.view.solids.rev++; this.view.city.back(m.id); this.world!.felled = this.world!.felled.filter((q) => q !== m.id) } else { this.view.taken.delete(m.id); this.view.dirty = true } return
       case 'hit': { const d = this.view.city.thing(m.id); if (d && Math.hypot(d.x - this.pos.x, d.z - this.pos.z) < 22) { this.sound.chop(d.kind === 'roca'); this.view.city.shake(m.id) } return }
       case 'felled': { const d = this.view.city.thing(m.id)!, by = this.remotes.get(m.by)?.pos ?? this.pos; this.view.solids.off.add(m.id); this.view.solids.rev++; this.world!.felled.push(m.id); this.view.city.fell(m.id, true, by); if (Math.hypot(d.x - this.pos.x, d.z - this.pos.z) < 22) this.sound.fall(d.kind === 'roca'); return }
-      case 'built': { const old = this.builds.all.get(m.b.id); if (old) this.builds.remove(old.id); this.builds.add(m.b); this.construct.put(m.b, !old); if (!old && this.world) this.world.built.push(m.b); if (!old && Math.hypot(m.b.x - this.pos.x, m.b.z - this.pos.z) < 22) m.b.k === 'hoguera' ? this.sound.ignite() : this.sound.place(); return }
-      case 'razed': this.builds.remove(m.id); this.construct.drop(m.id); this.sound.wood(false); return
+      case 'built': { const old = this.builds.all.get(m.b.id); if (old) this.builds.remove(old.id); this.builds.add(m.b); this.construct.put(m.b, !old); if (!old && this.world) this.world.built.push(m.b); if (!old && Math.hypot(m.b.x - this.pos.x, m.b.z - this.pos.z) < 22) { const now = performance.now(); if (now - this.knock < 45) return; this.knock = now; m.b.k === 'hoguera' ? this.sound.ignite() : this.sound.place() } return }
+      case 'razed': this.builds.remove(m.id); this.construct.drop(m.id); if (performance.now() - this.knock > 45) { this.knock = performance.now(); this.sound.wood(false) } return
       case 'slept': toast({ kind: 'note', text: m.morning ? `${m.name} ha dormido. Amanece.` : `${m.name} ha descansado hasta la noche.` }, 4200); return
       case 'inv': {
         const seen = [...new Set([...get().seen, ...m.inv.map((i) => i.id)])]; if (seen.length !== get().seen.length && this.world) persist('vistos.' + this.world.id, seen)
@@ -272,16 +272,19 @@ export class Game {
     for (let i = 0; i < 1600; i++) { o.addScaledVector(BACK, -0.1); if (o.y < 24 && t.height(o.x, o.z) >= o.y) return { x: o.x, z: o.z }; if (o.y < 0) return null }
     return null
   }
+  private roofKey = ''; private roofSeen: ReturnType<Builds['roofing']> | null = null
+  private roofAt(x: number, z: number) { const k = `${x}:${z}:${this.view.solids.rev}`; if (k !== this.roofKey || !this.roofSeen) { this.roofKey = k; this.roofSeen = this.builds.roofing(x, z) } return this.roofSeen }
   private aimBuild() {
     const b = get().build; if (!b || get().panel) { if (!b) this.construct.preview(null, false); return }
     const p = this.point(), q = p ?? { x: this.pos.x + Math.sin(this.yaw) * 1.6, z: this.pos.z + Math.cos(this.yaw) * 1.6 }
-    if (!b.k) { this.under = this.construct.pick(q.x, q.z, !this.construct.inside); this.construct.mark(this.under); const why = this.under ? null : 'Apunta a una pieza', label = this.under ? PIECE[this.under.k].name : null; if (why !== b.why || label !== b.label) set({ build: { ...b, why, label } }); return }
+    if (!b.k) { this.under = this.construct.pick(q.x, q.z, !this.construct.inside); const all = this.under?.k === 'tejado' ? this.builds.roofOf(this.under) : []; this.construct.mark(this.under, all.map((c) => [c.x, c.z])); const why = this.under ? null : 'Apunta a una pieza', label = this.under ? (all.length > 1 ? 'Tejado entero' : PIECE[this.under.k].name) : null; if (why !== b.why || label !== b.label) set({ build: { ...b, why, label } }); return }
     const d = PIECE[b.k]; let x = Math.floor(q.x), z = Math.floor(q.z), r = this.turn
     if (d.layer === 'borde') { const fx = q.x - x, fz = q.z - z; if (p) { const L: [number, number, number, number][] = [[fz, x, z, 0], [1 - fz, x, z + 1, 0], [fx, x, z, 1], [1 - fx, x + 1, z, 1]]; L.sort((a, c) => a[0] - c[0]); [, x, z, r] = L[0] } else r = this.turn & 1 }
     else { const w = r % 2 ? d.d ?? 1 : d.w ?? 1, D = r % 2 ? d.w ?? 1 : d.d ?? 1; x = Math.round(q.x - w / 2); z = Math.round(q.z - D / 2) }
     this.spot = { k: b.k, x, z, r }; const c = centerOf(this.spot), have = Object.entries(d.cost).every(([k, n]) => get().inv.reduce((s, i) => s + (i.id === k ? i.n : 0), 0) >= n!)
-    const why = this.builds.why(this.spot) ?? (Math.hypot(c[0] - this.pos.x, c[1] - this.pos.z) > 7.8 ? 'Demasiado lejos. Acércate' : have ? null : 'Te faltan materiales')
-    this.construct.preview({ ...this.spot, v: b.v }, !why); if (why !== b.why) set({ build: { ...b, why } })
+    const roof = b.k === 'tejado' ? this.roofAt(x, z) : null, n = roof?.cells.length ?? 0, label = !roof ? null : !roof.house ? 'Cabe una casilla. Cierra las paredes y la cubrirá entera' : `Cubre toda la casa: ${n} casillas`
+    const why = (roof?.house ? (n ? null : 'Esta casa ya está cubierta') : this.builds.why(this.spot)) ?? (Math.hypot(c[0] - this.pos.x, c[1] - this.pos.z) > 7.8 ? 'Demasiado lejos. Acércate' : have ? null : 'Te faltan materiales')
+    this.construct.preview({ ...this.spot, v: b.v }, !why, roof?.house ? roof.cells : []); const times = roof?.house ? Math.max(1, n) : 1; if (why !== b.why || label !== b.label || times !== (b.times ?? 1)) set({ build: { ...b, why, label, times } })
     // Con el botón apretado se van poniendo piezas seguidas
     const key = `${x}:${z}:${r}`; if (this.input.mouse.down && !why && key !== this.lastPut && d.layer !== 'objeto') this.place()
   }

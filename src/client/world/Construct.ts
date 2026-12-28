@@ -16,6 +16,8 @@ export class Construct {
   private items = new Map<string, Item>(); private cache = new Map<string, [THREE.BufferGeometry | null, THREE.BufferGeometry | null]>()
   private roof: THREE.Mesh | null = null; private roofDirty = false; private rope: THREE.Mesh
   private ghost = new THREE.Group(); private ghostKey = ''; private gm: THREE.ShaderMaterial; private foot: THREE.Mesh
+  /** Se está señalando el tejado para quitarlo: se ve solo su marca. */
+  private bare = false; private sheet: THREE.BufferGeometry | null = null
   inside = false
   constructor(private builds: Builds, private solid: THREE.Material, private leaf: THREE.Material) {
     this.gm = glowMat('void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', 'uniform vec3 uC; uniform float uTime; void main(){ o0=vec4(uC,.5+.1*sin(uTime*5.)); o1=vec4(0.); }', { uC: { value: new THREE.Color() } }, THREE.NormalBlending); this.gm.side = THREE.DoubleSide
@@ -46,20 +48,19 @@ export class Construct {
     const has = (x: number, z: number) => C.has(`${x}:${z}`), L = new Map<string, number>(), ks: [number, number][] = []
     for (const b of C.values()) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const x = b.x + i, z = b.z + j, k = `${x}:${z}`; if (!L.has(k)) { L.set(k, has(x, z) && has(x - 1, z) && has(x, z - 1) && has(x - 1, z - 1) ? 99 : 0); ks.push([x, z]) } }
     for (let n = 0; n < 12; n++) for (const [x, z] of ks) { let m = L.get(`${x}:${z}`)!; if (!m) continue; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = L.get(`${x + a}:${z + b}`); if (q !== undefined && (a || b)) m = Math.min(m, q + 1) } L.set(`${x}:${z}`, m) }
-    const g = new Geo(), pt = (x: number, z: number, y: number) => { const l = L.get(`${x}:${z}`)!; let ox = 0, oz = 0; if (!l) for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) if (!has(x + a, z + b)) { ox += a ? -1 : 1; oz += b ? -1 : 1 } const f = 0.24; return v3(x + Math.sign(ox) * f, y + 0.06 + Math.min(l, 4) * RISE - (l ? 0 : 0.14), z + Math.sign(oz) * f) }
+    const g = new Geo(), pt = (x: number, z: number, y: number) => { const l = L.get(`${x}:${z}`)!; let ox = 0, oz = 0; if (!l) for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) if (!has(x + a, z + b)) { ox += a ? -1 : 1; oz += b ? -1 : 1 } const f = 0.24; return v3(x + Math.sign(ox) * f, y + 0.06 + Math.min(l, 4) * RISE + (l ? 0 : 0.11), z + Math.sign(oz) * f) }
     for (const b of C.values()) {
       const y = this.base(b), c = TONES.tejado![b.v % 4], A = pt(b.x, b.z + 1, y), B = pt(b.x + 1, b.z + 1, y), D = pt(b.x + 1, b.z, y), E = pt(b.x, b.z, y), dn = v3(0, -0.15, 0)
-      Math.abs(A.y - D.y) < Math.abs(B.y - E.y) ? (g.tri(A, B, D, c, K.paja), g.tri(A, D, E, c, K.paja)) : (g.tri(A, B, E, c, K.paja), g.tri(B, D, E, c, K.paja))
+      Math.abs(A.y - D.y) > Math.abs(B.y - E.y) ? /* Las limas van por la diagonal que sube */ (g.tri(A, B, D, c, K.paja), g.tri(A, D, E, c, K.paja)) : (g.tri(A, B, E, c, K.paja), g.tri(B, D, E, c, K.paja))
       for (const [p, q, x, z] of [[A, B, b.x, b.z + 1], [B, D, b.x + 1, b.z], [D, E, b.x, b.z - 1], [E, A, b.x - 1, b.z]] as [THREE.Vector3, THREE.Vector3, number, number][]) if (!has(x, z)) g.quad(p.clone().add(dn), q.clone().add(dn), q, p, [c[0] * 0.55, c[1] * 0.5, c[2] * 0.5], K.madera)
       g.quad(E.clone().add(dn), D.clone().add(dn), B.clone().add(dn), A.clone().add(dn), rgb(96, 60, 46), K.madera)
-      const l = [[b.x, b.z], [b.x + 1, b.z], [b.x, b.z + 1], [b.x + 1, b.z + 1]].map(([x, z]) => L.get(`${x}:${z}`)!); if (l.every((q) => q === l[0] && q > 0)) g.box(b.x + 0.5, y + 0.05 + Math.min(l[0], 4) * RISE, b.z + 0.5, 1.02, 0.09, 1.02, [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8], K.paja)
     }
     this.roof = new THREE.Mesh(g.build(), this.solid); this.roof.castShadow = this.roof.receiveShadow = true; this.group.add(this.roof)
   }
 
   update(dt: number, p: THREE.Vector3, folk: THREE.Vector3[], needRope: boolean, hideRoof: boolean) {
     if (this.roofDirty) this.raise(); this.rope.visible = needRope
-    this.inside = !!this.builds.at('techo', Math.floor(p.x), Math.floor(p.z)); const see = this.inside || hideRoof; if (this.roof) this.roof.visible = !see
+    this.inside = !!this.builds.at('techo', Math.floor(p.x), Math.floor(p.z)); const see = this.inside || hideRoof || this.bare; this.bare = false; if (this.roof) this.roof.visible = !see
     const e = 1 - Math.exp(-dt * 10)
     for (const i of this.items.values()) {
       const r = i.root.position
@@ -69,14 +70,14 @@ export class Construct {
     }
   }
   /** Muestra dónde quedaría la pieza. */
-  preview(b: (Pick<Built, 'k' | 'x' | 'z' | 'r'> & { v: number }) | null, ok: boolean) {
+  preview(b: (Pick<Built, 'k' | 'x' | 'z' | 'r'> & { v: number }) | null, ok: boolean, cells: [number, number][] = []) {
     this.ghost.visible = !!b; if (!b) return
-    const key = `${b.k}${b.v}`; if (key !== this.ghostKey) { this.ghostKey = key; this.ghost.children.slice(1).forEach((c) => this.ghost.remove(c)); const m = this.model(b.k, b.v, this.gm, null, false); m.traverse((o) => { o.renderOrder = 6 }); this.ghost.add(m) }
+    const key = `${b.k}${b.v}${cells.length ? `:${b.x}:${b.z}:${cells.join(';')}` : ''}`; if (key !== this.ghostKey) { this.ghostKey = key; this.ghost.children.slice(1).forEach((c) => this.ghost.remove(c)); this.sheet?.dispose(); this.sheet = null; let m = this.model(b.k, b.v, this.gm, null, false); if (cells.length) { const g = new Geo(); for (const [x, z] of cells) g.box(x - b.x, 0.02, z - b.z, 0.94, 0.06, 0.94, rgb(255, 255, 255), K.liso); m = new THREE.Group(); m.add(new THREE.Mesh((this.sheet = g.build()), this.gm)) } m.traverse((o) => { o.renderOrder = 6 }); this.ghost.add(m) }
     const [x, z] = centerOf(b), y = this.base(b); this.ghost.position.set(x, y === VOID ? 0 : y + 0.02, z); this.ghost.rotation.y = this.rot(b); (this.gm.uniforms.uC.value as THREE.Color).setRGB(ok ? 0.25 : 1, ok ? 1 : 0.18, ok ? 0.55 : 0.12)
     const p = PIECE[b.k]; this.foot.scale.set(p.layer === 'borde' ? 1 : p.w ?? 1, 1, p.layer === 'borde' ? 0.3 : p.d ?? 1); this.foot.position.y = p.layer === 'techo' ? -WALL_H + 0.05 : 0.05
   }
   /** Marca en rojo la pieza que se va a quitar. */
-  mark(b: Built | null) { this.preview(b, false) }
+  mark(b: Built | null, cells: [number, number][] = []) { this.bare = cells.length > 1; this.preview(b, false, cells.length > 1 ? cells : []) }
   emitters() { const out: { p: THREE.Vector3; c: number; i: number; d: number }[] = []; for (const { b, root: { position: r } } of this.items.values()) { if (b.k === 'hoguera') out.push({ p: v3(r.x, r.y + 0.7, r.z), c: 0xff8a35, i: 6, d: 9 }); else if (b.k === 'antorcha') out.push({ p: v3(r.x, r.y + 1.7, r.z), c: 0xffa04a, i: 11, d: 11 }); else if (b.k === 'horno') out.push({ p: v3(r.x, r.y + 0.6, r.z + 0.6), c: 0xff8a35, i: 5, d: 7 }); else if (b.k === 'setaluz') out.push({ p: v3(r.x, r.y + 1.1, r.z), c: 0x7dffc4, i: 5, d: 7 }); else if (b.k === 'farolambar') out.push({ p: v3(r.x, r.y + 1.7, r.z), c: 0xffa53a, i: 7, d: 8 }); else if (b.k === 'concha') out.push({ p: v3(r.x, r.y + 0.8, r.z), c: 0xcfd6ff, i: 3.5, d: 6 }); else if (b.k === 'farol') out.push({ p: v3(r.x, r.y + 2, r.z), c: 0xffc474, i: 8, d: 8.5 }); else if (b.k === 'lampara') out.push({ p: v3(r.x, r.y + 1.3, r.z), c: 0xffc88a, i: 5, d: 7 }); else if (b.k === 'chimenea') out.push({ p: v3(r.x, r.y + 0.6, r.z), c: 0xff9440, i: 5, d: 7 }) } return out }
   fires() { return [...this.items.values()].filter((i) => i.b.k === 'hoguera').map((i) => i.root.position) }
   /** Pieza que hay bajo un punto. */
