@@ -7,6 +7,10 @@
 <link rel="apple-touch-icon" href="./icono-180.png?v=llama">
 <link rel="manifest" href="./manifest.webmanifest?v=llama">
 <meta name="theme-color" content="#2b1720">
+<style>html{background:#2b1720}</style>
+<script>/* Si se abre justo mientras se sube una versión nueva, puede faltar un archivo: se recarga sola, como mucho dos veces */
+addEventListener('error',function(e){var t=e.target;if(!t||(t.tagName!=='SCRIPT'&&t.tagName!=='LINK'))return;var n=0;try{n=+sessionStorage.recarga||0;if(n>1)return;sessionStorage.recarga=n+1}catch(x){return}setTimeout(function(){location.reload()},2500)},true);
+addEventListener('load',function(){setTimeout(function(){try{delete sessionStorage.recarga}catch(x){}},20000)})</script>
 <title>Everwild</title>
 <meta name="claude:search" content="Everwild, juego de exploración en el navegador con vista isométrica y dibujo en píxel. Se recorre una ciudad de terrazas talladas en roca terracota, con hierba que cae por los bordes, casas, mercado, huertos, molino y un árbol gigante. Historia guiada por una brasa que habla, diario, vecinos, día y noche.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
