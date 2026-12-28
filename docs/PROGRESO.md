@@ -1,6 +1,10 @@
 # Progreso · versión 0.8.2
 
 
+## 0.12.5 — Logo e icono
+
+- Logo propio en píxeles (tools/icono.py): la casa, la Brasa detrás y dos hojas. Icono de pestaña, de móvil y de aplicación, con su manifiesto.
+
 ## 0.12.4 — Tejado a medida
 
 - Si las paredes cierran la casa, un clic la cubre entera con su forma. Si falta material, cubre lo que puede y dice cuánto queda.
