@@ -3,7 +3,16 @@ import { get, set, type Panel } from './store'
 
 /** Botones de la disposición estándar, que comparten los mandos de Xbox, PlayStation y casi todos los demás. */
 const B = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const
-type Name = keyof typeof B
+export type Name = keyof typeof B
+/** De dónde sale un botón: un botón numerado, o un eje que se aparta de su reposo (gatillos y crucetas de algunos mandos). */
+type Src = { b: number } | { a: number; v: number; r: number }
+/** Lo que aprende la configuración a mano. Palancas: eje y sentido. */
+export interface PadMap { keys: Partial<Record<Name, Src>>; axes: ([number, number] | null)[] }
+/** Los de PlayStation sin controlador llegan en su orden de fábrica, con la cruceta en un solo eje. */
+const RAW = { x: 0, a: 1, b: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, l3: 10, r3: 11 } as const
+const HAT: [number, Name[]][] = [[-1, ['up']], [-0.714, ['up', 'right']], [-0.429, ['right']], [-0.143, ['down', 'right']], [0.143, ['down']], [0.429, ['down', 'left']], [0.714, ['left']], [1, ['up', 'left']]]
+/** Lo que pide la configuración, en orden. */
+export const LEARN: [Name | 0 | 1 | 2 | 3, string][] = [['a', '✕'], ['b', '○'], ['x', '□'], ['y', '△'], ['lb', 'L1'], ['rb', 'R1'], ['lt', 'L2'], ['rt', 'R2'], ['back', 'Share o Create'], ['start', 'Options'], ['up', 'Cruceta arriba'], ['down', 'Cruceta abajo'], ['left', 'Cruceta izquierda'], ['right', 'Cruceta derecha'], [0, 'Palanca izquierda, hacia la derecha'], [1, 'Palanca izquierda, hacia abajo'], [2, 'Palanca derecha, hacia la derecha'], [3, 'Palanca derecha, hacia abajo']]
 export type PadKind = '' | 'xbox' | 'ps'
 /** Cómo se llama cada botón en el mando que se está usando. */
 export const PAD_KEY: Record<'xbox' | 'ps', Record<'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'lt' | 'rt' | 'start' | 'back', string>> = {
@@ -24,12 +33,41 @@ export class Pad {
   private get kind(): PadKind { return get().settings.buttons ?? 'ps' }
   /** Un toque de vibración, si el mando sabe. */
   buzz(force: number, ms: number) { if (!get().pad) return; const p = this.now() as (Gamepad & { vibrationActuator?: { playEffect(t: string, o: object): Promise<unknown> } }) | null; p?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: force * 0.6 }).catch(() => {}) }
-  private now(): Gamepad | null { let best: Gamepad | null = null; try { for (const p of navigator.getGamepads()) if (p?.connected && (!best || p.timestamp > best.timestamp)) best = p } catch { /* este navegador no deja */ } return best }
+  private at = -1
+  /** El mando que se está tocando; si no se toca ninguno, el último. */
+  now(): Gamepad | null {
+    let L: Gamepad[] = []; try { L = [...navigator.getGamepads()].filter((p): p is Gamepad => !!p?.connected) } catch { /* este navegador no deja */ }
+    const hot = L.find((p) => p.buttons.some((b) => b.pressed)); if (hot) this.at = hot.index; return L.find((p) => p.index === this.at) ?? L.find((p) => p.mapping === 'standard') ?? L[0] ?? null
+  }
+  /** Traduce lo que manda el mando a nuestros botones, sea cual sea su orden. */
+  read(p: Gamepad): { on: Set<Name>; l: [number, number]; r: [number, number] } {
+    const on = new Set<Name>(), ax = (i: number) => p.axes[i] ?? 0, down = (i: number) => { const q = p.buttons[i]; return !!q && (q.pressed || q.value > 0.45) }, own = get().settings.padMap?.[p.id]
+    if (own) {
+      for (const [n, q] of Object.entries(own.keys) as [Name, Src][]) if ('b' in q ? down(q.b) : Math.abs(q.r) > 1.05 ? Math.abs(ax(q.a) - q.v) < 0.3 : (ax(q.a) - q.r) / (q.v - q.r) > 0.4) on.add(n)
+      const A = own.axes.map((q) => (q ? ax(q[0]) * q[1] : 0)); return { on, l: dead(A[0] ?? 0, A[1] ?? 0), r: dead(A[2] ?? 0, A[3] ?? 0) }
+    }
+    if (p.mapping === 'standard') { for (const [n, i] of Object.entries(B) as [Name, number][]) if (down(i)) on.add(n); return { on, l: dead(ax(0), ax(1)), r: dead(ax(2), ax(3)) } }
+    for (const [n, i] of Object.entries(RAW) as [Name, number][]) if (down(i)) on.add(n)
+    if (p.axes.length > 9) { const h = HAT.find(([v]) => Math.abs(ax(9) - v) < 0.06); h?.[1].forEach((n) => on.add(n)) } else ([['up', 14], ['down', 15], ['left', 16], ['right', 17]] as [Name, number][]).forEach(([n, i]) => { if (down(i)) on.add(n) })
+    return { on, l: dead(ax(0), ax(1)), r: p.axes.length > 5 ? dead(ax(2), ax(5)) : dead(ax(2), ax(3)) }
+  }
+
+  // ───────── Configurar a mano ─────────
+  learning = false; private rest: number[] = []; private lock = true
+  /** Empieza a escuchar: guarda cómo están los ejes en reposo. */
+  listen(on: boolean) { this.learning = on; this.rest = [...(this.now()?.axes ?? [])]; this.lock = true }
+  /** Lo primero que se mueva desde el reposo, o null. Hay que soltar entre uno y otro. */
+  heard(axis: boolean): Src | null {
+    const p = this.now(); if (!p) return null; if (this.rest.length !== p.axes.length) this.rest = [...p.axes]
+    const b = p.buttons.findIndex((q) => q.pressed || q.value > 0.6), a = p.axes.findIndex((v, i) => Math.abs(v - (this.rest[i] ?? 0)) > 0.6), still = b < 0 && !p.axes.some((v, i) => Math.abs(v - (this.rest[i] ?? 0)) > 0.25)
+    if (this.lock) { if (still) this.lock = false; return null }
+    const got: Src | null = !axis && b >= 0 ? { b } : a >= 0 && Math.abs(p.axes[a] - (this.rest[a] ?? 0)) > 0.75 ? { a, v: p.axes[a], r: this.rest[a] } : null; if (got) this.lock = true; return got
+  }
 
   poll(dt: number) {
     const p = this.now(), { input } = this.g; if (!p) { if (this.moving) { this.moving = false; input.move = { x: 0, y: 0 } } return }
-    const on = new Set<Name>(); for (const [n, i] of Object.entries(B) as [Name, number][]) { const q = p.buttons[i]; if (q && (q.pressed || q.value > 0.45)) on.add(n) }
-    const [lx, ly] = dead(p.axes[0] ?? 0, p.axes[1] ?? 0), [rx, ry] = dead(p.axes[2] ?? 0, p.axes[3] ?? 0), hit = (n: Name) => on.has(n) && !this.was.has(n)
+    if (this.learning) { this.was = new Set(Object.keys(B) as Name[]); return }
+    const { on, l: [lx, ly], r: [rx, ry] } = this.read(p), hit = (n: Name) => on.has(n) && !this.was.has(n)
     if (on.size || lx || ly || rx || ry) { const k = this.kind; if (get().pad !== k) { set({ pad: k }); document.documentElement.dataset.pad = k } }
     if (get().pad) { const s = get(); s.screen === 'game' && !s.panel ? this.play(hit, on, lx, ly, rx, ry, dt) : s.screen !== 'loading' && this.menu(hit, on, lx, ly, dt) }
     this.was = on

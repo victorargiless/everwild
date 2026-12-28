@@ -1,6 +1,12 @@
 # Progreso · versión 0.8.2
 
 
+## 0.14.1 — Mandos que no llegan en el orden estándar
+
+- Los de PlayStation sin controlador (p. ej. Razer Raiju) se leen en su orden de fábrica.
+- Ajustes dice si se ve el mando y qué se pulsa, y deja configurarlo botón a botón. Se guarda por mando.
+- Sin confirmar con un Raiju de verdad.
+
 ## 0.14.0 — Mando
 
 - Se juega entero con mando: andar, correr, usar, construir, girar la cámara, menús y foto (src/client/Pad.ts). Al usarlo, los avisos cambian a sus botones; por defecto los de PlayStation, y en Ajustes los de Xbox.

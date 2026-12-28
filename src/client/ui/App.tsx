@@ -11,7 +11,7 @@ import { EYES, PANTS, CLOAKS, HAIRS, SKINS, TUNICS } from '../entities/Body'
 import type { Game } from '../Game'
 import { localStore } from '../net/idb'
 import { DEFAULT_LOOK, LOOK_N, type Shared } from '../../shared/protocol'
-import { PAD_KEY } from '../Pad'
+import { LEARN, PAD_KEY, type Name, type PadMap } from '../Pad'
 import { get, persist, set, token, useUi, type Guide, type Quality, type Settings } from '../store'
 import { Letter } from './Letter'
 import { TONES, toneCss } from '../world/pieces'
@@ -151,6 +151,23 @@ function LookPage({ game, back }: P & { back: () => void }) {
       <Check label="Mochila" on={look.bag !== false} set={(bag) => up({ bag })} /></>}
     <button type="button" className="back" onClick={back}>Volver</button></section>
 }
+/** Dice si se ve el mando y qué se está pulsando. Desde aquí se configura botón a botón. */
+function PadBox({ game, map, save }: P & { map: Record<string, PadMap>; save: (m: Record<string, PadMap>) => void }) {
+  const [see, setSee] = useState<{ id: string; on: string } | null>(null), [at, setAt] = useState(-1), draft = useRef<PadMap>({ keys: {}, axes: [] }), step = useRef(-1), G = game.pad
+  const go = (n: number) => {
+    if (n >= LEARN.length) { const id = G.now()?.id; if (id) save({ ...map, [id]: draft.current }); n = -1 } if (n < 0) G.listen(false); step.current = n; setAt(n)
+  }
+  useEffect(() => { let raf = 0, last = ''; const f = () => {
+    raf = requestAnimationFrame(f); const p = G.now(), names = PAD_KEY[get().settings.buttons ?? 'ps'] as Record<string, string>, more: Record<string, string> = { up: '▲', down: '▼', left: '◀', right: '▶', l3: 'L3', r3: 'R3' }
+    if (step.current >= 0) { const [k] = LEARN[step.current], src = G.heard(typeof k === 'number'); if (src) { if (typeof k !== 'number') draft.current.keys[k as Name] = src; else if ('a' in src) draft.current.axes[k] = [src.a, Math.sign(src.v - src.r)]; go(step.current + 1) } }
+    const on = p ? [...G.read(p).on].map((n) => names[n] ?? more[n]).join(' ') : '', key = p ? p.id + on : ''; if (key !== last) { last = key; setSee(p ? { id: p.id.replace(/\s*\(.*/, '') || 'Mando', on } : null) }
+  }; raf = requestAnimationFrame(f); return () => { cancelAnimationFrame(raf); G.listen(false) } }, [])
+  const id = G.now()?.id
+  return <div className="padbox">{at >= 0
+    ? <><p>{at + 1} de {LEARN.length}. {typeof LEARN[at][0] === 'number' ? 'Mueve: ' : 'Pulsa: '}<b>{LEARN[at][1]}</b></p><div className="row"><button type="button" onClick={() => go(at + 1)}>No lo tiene</button><button type="button" onClick={() => go(-1)}>Cancelar</button></div></>
+    : see ? <><p>Mando detectado: <b>{see.id}</b>. {see.on ? <>Pulsas {see.on}</> : 'Pulsa algo para probarlo.'}</p><div className="row"><button type="button" onClick={() => { draft.current = { keys: {}, axes: [] }; G.listen(true); go(0) }}>Configurar botones</button>{id && map[id] && <button type="button" onClick={() => { const { [id]: _, ...m } = map; save(m) }}>Volver a los de fábrica</button>}</div></>
+      : <p>No veo ningún mando. Conéctalo y pulsa un botón con esta página abierta.</p>}</div>
+}
 function SettingsForm({ game }: P) {
   const s = useUi((u) => u.settings)
   const up = (p: Partial<Settings>) => { const n = { ...get().settings, ...p }; set({ settings: n }); persist('settings', n); if (p.voice !== undefined) { game.voice.on = p.voice; if (!p.voice) game.voice.stop() } if (p.vol) game.sound.setVolumes(p.vol); if (p.style) void game.setStyle(p.style); if (p.quality) void game.setQuality(p.quality) }
@@ -166,6 +183,7 @@ function SettingsForm({ game }: P) {
     <Range label="Naturaleza" value={s.vol.ambient} min={0} max={1} step={0.05} show={pc(s.vol.ambient)} on={(ambient) => up({ vol: { ...s.vol, ambient } })} />
     <Seg<'real' | 'pixel' | 'simple'> label="Gráficos" v={s.style ?? 'real'} opts={[['real', 'Realistas'], ['pixel', 'Píxel'], ['simple', 'Básicos']]} on={(style) => up({ style, picked: true })} />
     <Seg<'ps' | 'xbox'> label="Botones del mando" v={s.buttons ?? 'ps'} opts={[['ps', 'PlayStation'], ['xbox', 'Xbox']]} on={(buttons) => { up({ buttons }); if (get().pad) set({ pad: buttons }) }} />
+    <PadBox game={game} map={s.padMap ?? {}} save={(padMap) => up({ padMap })} />
   </>
 }
 
