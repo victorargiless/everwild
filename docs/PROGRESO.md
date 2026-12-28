@@ -5,6 +5,7 @@
 - Ocho cosas nuevas que solo salen en su tierra: higos chumbos y fósiles (Cañón Rojo), arándanos (Tierras Blancas), ámbar (Castañas), trigo (Praderas), perlas (Mil Lagos), trufas (Setas) y piñas (Bosque Hondo). Dos platos (pan y piñones) y tres piezas (peana con fósil, farol de ámbar y concha con perla). Se reparten con un azar aparte: las partidas guardadas no cambian.
 - Al entrar en una tierra se dice qué hay solo allí, y en el mapa hay un álbum «Solo aquí».
 - Caja de objetivo más pequeña y transparente.
+- Quitada la opción «Texto más grande»: rompía el menú.
 - Servidor para Cloudflare (`worker/`): cada mundo es un Durable Object, se guarda allí y tiene copias de los últimos cinco días. Enlace de invitación `?mundo=CÓDIGO`.
 
 ## 0.10.1 · Pasos

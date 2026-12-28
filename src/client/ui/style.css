@@ -3,7 +3,6 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--pine);color:var(--bone);font:400 1rem/1.4 var(--body);-webkit-user-select:none;user-select:none;touch-action:none}
 #world{position:fixed;left:0;top:0;display:block;outline:0;image-rendering:pixelated}
 #ui{position:fixed;inset:0;pointer-events:none}
-#ui.big{font-size:1.18rem}
 button,input,select{font:inherit;color:inherit}
 button{pointer-events:auto;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 button:disabled{opacity:.4;cursor:default}

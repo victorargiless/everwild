@@ -8,7 +8,7 @@ import type { Volumes } from './audio/Sound'
 
 export type Quality = 'baja' | 'media' | 'alta' | 'ultra'
 export type Guide = 'completa' | 'discreta' | 'ninguna'
-export interface Settings { quality: Quality; auto: boolean; vol: Volumes; bigText: boolean; voice?: boolean; style?: 'real' | 'pixel'; guide: Guide }
+export interface Settings { quality: Quality; auto: boolean; vol: Volumes; voice?: boolean; style?: 'real' | 'pixel'; guide: Guide }
 export interface Toast { id: number; kind: 'got' | 'note' | 'place' | 'done' | 'level'; text: string; sub?: string; item?: ItemId }
 export type Panel = 'cuaderno' | null | 'pausa' | 'mochila' | 'fabricar' | 'construir' | 'historia' | 'mapa' | 'foto' | 'carta' | 'chat'
 export interface Ui {
@@ -41,7 +41,7 @@ const touch = matchMedia('(pointer: coarse)').matches
 let state: Ui = {
   screen: 'loading', load: 0, panel: null, prompt: null, inv: [], toasts: [], chat: [], mates: [], world: null, lost: false, busy: null, error: null, locked: false, touch, hud: true, cine: null, sub: null, plan: null, build: null, food: 1, clean: 1, rest: 1, xp: 0, st: NONE, seen: [], fade: false,
   day: 1, hour: 8, breath: 1, look: read('look', DEFAULT_LOOK), name: read('name', ''),
-  settings: read('settings', { quality: touch ? 'media' : 'alta', auto: true, vol: { music: 0.6, effects: 0.8, ambient: 0.8 }, bigText: false, guide: 'completa' }),
+  settings: read('settings', { quality: touch ? 'media' : 'alta', auto: true, vol: { music: 0.6, effects: 0.8, ambient: 0.8 }, guide: 'completa' }),
 }
 const subs = new Set<() => void>()
 export const get = () => state

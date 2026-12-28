@@ -20,8 +20,8 @@ const partOfDay = (h: number) => (h < 6 ? 'madrugada' : h < 8 ? 'amanecer' : h <
 const rgb = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(255 * Math.min(1, v) ** (1 / 2.2))).join(',')})`
 
 export function App({ game }: { game: Game | null }) {
-  const screen = useUi((s) => s.screen), busy = useUi((s) => s.busy), big = useUi((s) => s.settings.bigText), touch = useUi((s) => s.touch), error = useUi((s) => s.error)
-  useEffect(() => { const r = document.getElementById('ui')!; r.classList.toggle('big', big); r.classList.toggle('is-touch', touch) }, [big, touch])
+  const screen = useUi((s) => s.screen), busy = useUi((s) => s.busy), touch = useUi((s) => s.touch), error = useUi((s) => s.error)
+  useEffect(() => { const r = document.getElementById('ui')!; r.classList.toggle('is-touch', touch) }, [touch])
   if (!game) return <div className="load"><h1>Everwild</h1><p className="err" style={{ marginTop: 24 }}>{error}</p></div>
   return <>
     {screen === 'loading' && <Loading />}
@@ -150,7 +150,6 @@ function SettingsForm({ game }: P) {
     <Range label="Efectos" value={s.vol.effects} min={0} max={1} step={0.05} show={pc(s.vol.effects)} on={(effects) => up({ vol: { ...s.vol, effects } })} />
     <Range label="Naturaleza" value={s.vol.ambient} min={0} max={1} step={0.05} show={pc(s.vol.ambient)} on={(ambient) => up({ vol: { ...s.vol, ambient } })} />
     <Check label="Gráficos realistas" on={s.style !== 'pixel'} set={(v) => up({ style: v ? 'real' : 'pixel' })} />
-    <Check label="Texto más grande" on={s.bigText} set={(bigText) => up({ bigText })} />
   </>
 }
 
@@ -290,7 +289,7 @@ function Sight({ game }: P) {
     const wrap = (t: string, w: number) => { const out: string[] = []; let l = ''; for (const k of t.split(' ')) { if (l && g.measureText(l + ' ' + k).width > w) { out.push(l); l = k } else l = l ? l + ' ' + k : k } return [...out, l] }
     const draw = () => {
       const S = game.story, go = get().settings.guide === 'completa' && !get().build ? S.goal() : null; if (S.senseT <= 0 && !go) { if (!clean) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); clean = true } return }
-      clean = false; const w = c.clientWidth, h = c.clientHeight, d = Math.min(2, devicePixelRatio || 1), big = get().settings.bigText ? 1.2 : 1
+      clean = false; const w = c.clientWidth, h = c.clientHeight, d = Math.min(2, devicePixelRatio || 1), big = 1
       if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d) }
       g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); g.lineJoin = 'round'
       if (go) { // Flecha sobre el objetivo; si está fuera de cuadro, en el borde y apuntando hacia él
