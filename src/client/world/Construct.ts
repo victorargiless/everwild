@@ -4,7 +4,7 @@ import { PIECE, type PieceId } from '../../shared/craft'
 import { SOLAR } from '../../shared/decor'
 import { VOID } from '../../shared/terrain'
 import { glowMat, K } from '../render/paint'
-import { Geo, rgb, v3 } from './geo'
+import { BACK, Geo, rgb, v3 } from './geo'
 import { doorLeaf, pieceGeo, TONES } from './pieces'
 
 interface Item { b: Built; root: THREE.Group; leaf?: THREE.Group; open: number; cut: number; pop: number }
@@ -73,7 +73,7 @@ export class Construct {
     for (const i of this.items.values()) {
       const r = i.root.position
       if (i.pop < 1) { i.pop = Math.min(1, i.pop + dt * 4); const q = i.pop - 1; i.root.scale.setScalar(1 + 2.7 * q * q * q + 1.7 * q * q) }
-      if (PIECE[i.b.k].layer === 'borde' && i.b.k !== 'valla') { const front = this.inside && r.x + r.z > p.x + p.z && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 14; i.cut += ((front ? 0.13 : 1) - i.cut) * e; if (i.pop >= 1) i.root.scale.y = i.cut }
+      if (PIECE[i.b.k].layer === 'borde' && i.b.k !== 'valla') { const front = this.inside && (r.x - p.x) * BACK.x + (r.z - p.z) * BACK.z > 0 && Math.abs(r.x - p.x) + Math.abs(r.z - p.z) < 14; i.cut += ((front ? 0.13 : 1) - i.cut) * e; if (i.pop >= 1) i.root.scale.y = i.cut }
       if (i.leaf) { const near = folk.some((q) => Math.hypot(q.x - r.x, q.z - r.z) < 1.15 && Math.abs(q.y - r.y) < 1.5); i.open += ((near ? 1.75 : 0) - i.open) * e; i.leaf.rotation.y = -i.open }
     }
   }
@@ -90,5 +90,20 @@ export class Construct {
   fires() { return [...this.items.values()].filter((i) => i.b.k === 'hoguera').map((i) => i.root.position) }
   /** Pieza que hay bajo un punto. */
   pick(x: number, z: number, roof: boolean): Built | null { const X = Math.floor(x), Z = Math.floor(z), B = this.builds, fx = x - X, fz = z - Z, d: [number, Built | undefined][] = [[fz, B.edge(0, X, Z)], [1 - fz, B.edge(0, X, Z + 1)], [fx, B.edge(1, X, Z)], [1 - fx, B.edge(1, X + 1, Z)]]; d.sort((a, b) => a[0] - b[0]); const e = d.find((q) => q[1] && q[0] < 0.3)?.[1]; return (roof ? B.at('techo', X, Z) : null) ?? e ?? B.at('objeto', X, Z) ?? B.at('alfombra', X, Z) ?? B.at('suelo', X, Z) ?? null }
+  // ───────── Cuadrícula ─────────
+  private net: THREE.Mesh | null = null; private netKey = ''
+  private netMat = glowMat('attribute vec2 aE; uniform vec2 uAt; out float a; void main(){ a=smoothstep(8.5,3.,distance(position.xz,uAt))*aE.x; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z-=.0006*gl_Position.w; }', 'in float a; void main(){ if(a<.02) discard; o0=vec4(vec3(1.,.93,.76),a); o1=vec4(0.); }', { uAt: { value: new THREE.Vector2() } }, THREE.NormalBlending)
+  /** Las casillas alrededor de donde se apunta, pegadas al suelo. null: fuera. */
+  grid(at: { x: number; z: number } | null, ground: (x: number, z: number) => number, rev: number) {
+    if (!at) { if (this.net) this.net.visible = false; return }
+    (this.netMat.uniforms.uAt.value as THREE.Vector2).set(at.x, at.z); const X = Math.floor(at.x), Z = Math.floor(at.z), key = `${X}:${Z}:${rev}`; if (this.net) this.net.visible = true; if (key === this.netKey && this.net) return; this.netKey = key
+    const p: number[] = [], e: number[] = [], W = 0.022, N = 9, h = (x: number, z: number) => this.builds.y(x, z), ok = (x: number, z: number) => h(x, z) !== VOID
+    const strip = (x0: number, z0: number, x1: number, z1: number, cx: number, cz: number) => { // Un lado de la casilla, a la altura del suelo de esa casilla
+      const E = 0.004, inx = (v: number) => Math.min(cx + 1 - E, Math.max(cx + E, v)), inz = (v: number) => Math.min(cz + 1 - E, Math.max(cz + E, v)), y0 = ground(inx(x0), inz(z0)) + 0.035, y1 = ground(inx(x1), inz(z1)) + 0.035, dx = x0 === x1 ? W : 0, dz = z0 === z1 ? W : 0
+      const A = [x0 - dx, y0, z0 - dz], B = [x0 + dx, y0, z0 + dz], C = [x1 + dx, y1, z1 + dz], D = [x1 - dx, y1, z1 - dz]; p.push(...A, ...B, ...C, ...A, ...C, ...D); for (let i = 0; i < 6; i++) e.push(0.8, 0) }
+    for (let x = X - N; x <= X + N; x++) for (let z = Z - N; z <= Z + N; z++) { if (!ok(x, z)) continue; strip(x, z, x + 1, z, x, z); strip(x, z, x, z + 1, x, z); if (h(x + 1, z) !== h(x, z)) strip(x + 1, z, x + 1, z + 1, x, z); if (h(x, z + 1) !== h(x, z)) strip(x, z + 1, x + 1, z + 1, x, z) }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aE', new THREE.Float32BufferAttribute(e, 2)); this.netMat.side = THREE.DoubleSide
+    if (this.net) { this.net.geometry.dispose(); this.net.geometry = g } else { this.net = new THREE.Mesh(g, this.netMat); this.net.frustumCulled = false; this.net.renderOrder = 5; this.group.add(this.net) }
+  }
   footprint(b: Built) { return cellsOf(b) }
 }

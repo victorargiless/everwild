@@ -31,7 +31,7 @@ import { get, persist, recall, say, set, toast, token, type Panel, type Quality,
 import { Story } from './Story'
 import { City } from './world/City'
 import { Construct } from './world/Construct'
-import { BACK, Geo, PITCH, rgb, RIGHT, UP, v3 } from './world/geo'
+import { BACK, Geo, PITCH, rgb, RIGHT, turnView, UP, v3 } from './world/geo'
 
 const PLACE_NAMES: Record<string, [string, string]> = {
   solar: ['El solar', 'Cuatro estacas y una cuerda'], plaza: ['La gran terraza', 'Aquí cabe una aldea entera'], mercado: ['Terraza del mercado', 'De momento, solo viento'], huertos: ['Terraza baja', 'Buena tierra y muchos árboles'],
@@ -79,7 +79,7 @@ export class Game {
   private target: { kind: 'pick' | 'use' | 'talk' | 'hit' | 'obra' | 'piece' | 'beast' | 'water' | 'five' | 'off' | 'reel' | 'loot' | 'cave' | 'look' | 'mural'; id: string; what: string } | null = null
   builds!: Builds; construct!: Construct; thumbs!: Thumbs
   pos = new THREE.Vector3(); private vel = new THREE.Vector3(); private grounded = true
-  yaw = 0; readonly camYaw = Math.PI / 4
+  yaw = 0; camYaw = Math.PI / 4; /** Cuartos de vuelta que ha dado la cámara. */ private quarter = 0
   /** Centro del encuadre y alto visible en metros. */
   focus = new THREE.Vector3(); zoom = 17; private zoomNow = 17
   private anim: Anim = 'idle'; private speed = 0; private actT = 0; private lantern = false; private breath = 1; private tired = false
@@ -203,7 +203,7 @@ export class Game {
         this.regate(); this.builds.set(m.world.built); this.construct.sync(m.world.built); this.view.city.setFelled(m.world.felled)
         this.body.setLook(m.me.look)
         set({ screen: 'game', panel: again ? get().panel : null, inv: m.inv, ...m.vit, seen: [...new Set([...recall<ItemId[]>('vistos.' + m.world.id, []), ...m.inv.map((i) => i.id)])], build: null, busy: null, error: null, world: { name: m.world.name, code: m.world.code, remote: this.link!.remote, found: m.world.found, obras: m.world.obras, favors: m.world.favors, step: m.world.step, given: m.world.given, duo: m.world.duo } })
-        if (!again) this.story.begin(m.fresh); this.snapCam(); return
+        if (!again) { this.quarter = 0; this.story.begin(m.fresh) } this.snapCam(); return
       }
       case 'error': this.link?.close(); this.link = null; set({ busy: null, error: m.text }); if (get().screen === 'game') { this.quit(); set({ error: m.text }) } return
       case 'snap': {
@@ -264,6 +264,9 @@ export class Game {
   startBuild(k: PieceId | null) { this.panel(null); this.turn = 0; set({ build: { k, v: k ? recall<Record<string, number>>('tonos', {})[k] ?? 0 : 0, why: null, label: null } }); this.input.mouse.down = false }
   stopBuild() { if (get().build) { set({ build: null }); this.construct.preview(null, false) } }
   private turn = 0; private spot: Pick<Built, 'k' | 'x' | 'z' | 'r'> | null = null; private under: Built | null = null; private lastPut = ''
+  /** Gira la cámara un cuarto de vuelta. */
+  spin(d: 1 | -1) { if (get().screen !== 'game' || this.story.active) return; this.quarter += d; this.sound.step('hierba', false) }
+  private swing(dt: number) { const free = get().screen === 'game' && !this.story.active, to = Math.PI / 4 + (free ? this.quarter * Math.PI / 2 : 0), d = to - this.camYaw; if (!d) return; this.camYaw = !free || Math.abs(d) < 0.002 ? to : this.camYaw + d * damp(9, dt); turnView(this.camYaw) }
   rotate() { this.turn = (this.turn + 1) & 3 }
   tone(v?: number) { const b = get().build; if (!b?.k) return; const n = PIECE[b.k].tones ?? 1, q = v ?? (b.v + 1) % n; set({ build: { ...b, v: q } }); persist('tonos', { ...recall<Record<string, number>>('tonos', {}), [b.k]: q }) }
   /** Punto del mundo bajo el ratón: se baja por el rayo hasta tocar suelo. */
@@ -300,7 +303,8 @@ export class Game {
   private key(c: string) {
     const s = get(); if (s.screen !== 'game') return
     if (this.story.active) { if (['Escape', 'Enter', 'Space', 'KeyE'].includes(c)) this.story.skip(); return }
-    if (s.build && !s.panel) { if (c === 'Escape') return this.stopBuild(); if (c === 'KeyE' || c === 'Enter') return this.place(); if (c === 'KeyR') return this.rotate(); if (c === 'KeyC') return this.tone(); if (c === 'KeyX') return this.startBuild(null) }
+    if (s.build && !s.panel) { if (c === 'KeyZ' || c === 'KeyV') return this.spin(c === 'KeyZ' ? -1 : 1); if (c === 'Escape') return this.stopBuild(); if (c === 'KeyE' || c === 'Enter') return this.place(); if (c === 'KeyR') return this.rotate(); if (c === 'KeyC') return this.tone(); if (c === 'KeyX') return this.startBuild(null) }
+    if ((c === 'KeyZ' || c === 'KeyV') && (!s.panel || s.panel === 'foto')) return this.spin(c === 'KeyZ' ? -1 : 1)
     if (c === 'Escape') return this.panel(s.panel ? null : 'pausa')
     const toggles: Record<string, Panel> = { Tab: 'mochila', KeyI: 'mochila', KeyB: 'construir', KeyM: 'mapa', KeyP: 'foto', KeyJ: 'historia' }
     if (toggles[c]) return this.panel(s.panel === toggles[c] || (c === 'Tab' && s.panel && ['fabricar', 'construir', 'historia'].includes(s.panel)) ? null : toggles[c])
@@ -391,7 +395,7 @@ private talk(id: string) {
       this.player(dt, !s.panel && !this.story.active); this.others(dt); this.findTarget(); this.explore(); if (this.tickN % 20 === 0) this.border()
       if (this.story.active) this.story.camera(dt); else if (this.photo.on) this.photoCam(dt); else this.follow(dt)
     } else { this.titleCam(dt); this.input.zoom = 0 }
-    if (game) { this.aimBuild(); const b = get().build; this.construct.update(dt, this.pos, [this.pos, ...[...this.remotes.values()].map((q) => q.pos)], this.world!.step <= stepIndex('casa') && this.builds.count('tejado', true) < 1, !!b?.k && PIECE[b.k].layer !== 'techo' && Math.hypot(this.pos.x - (SOLAR.x0 + 3), this.pos.z - (SOLAR.z0 + 3)) < 12) }
+    this.swing(dt); if (game) { this.aimBuild(); { const b = get().build, q = b && !get().panel ? this.point() ?? this.pos : null; this.construct.grid(q, (x, z) => this.view.city.ground(x, z), this.view.solids.rev) } const b = get().build; this.construct.update(dt, this.pos, [this.pos, ...[...this.remotes.values()].map((q) => q.pos)], this.world!.step <= stepIndex('casa') && this.builds.count('tejado', true) < 1, !!b?.k && PIECE[b.k].layer !== 'techo' && Math.hypot(this.pos.x - (SOLAR.x0 + 3), this.pos.z - (SOLAR.z0 + 3)) < 12) }
     if ((this.holdT -= dt) <= 0) this.body.hold(null); this.chopping -= dt; if (this.blow && this.clock >= this.blow.at) { this.send({ t: 'hit', id: this.blow.id }); this.blow = null }
     this.offT -= dt; { const q = this.spear!; if ((q.t += dt * 3.6) < 1) { q.m.position.lerpVectors(q.a, q.b, q.t); q.m.position.y += Math.sin(q.t * Math.PI) * 0.5; q.m.lookAt(q.b) } else if (q.t > 5) q.m.visible = false }
     const dirty = game && get().clean < 0.22; this.flies.visible = dirty && this.body.root.visible; if (dirty) this.flies.position.copy(this.body.root.position)
@@ -415,11 +419,11 @@ private talk(id: string) {
     const f = this.focus, x = Math.round(f.dot(RIGHT) / px) * px, y = Math.round(f.dot(UP) / px) * px, d = f.dot(BACK), at = v3().addScaledVector(RIGHT, x).addScaledVector(UP, y).addScaledVector(BACK, d)
     // El dibujo va de píxel en píxel y lo que sobra se desplaza en pantalla: la cámara se desliza sin saltos
     { const X = (x - f.dot(RIGHT)) / px * this.cssPx, Y = (f.dot(UP) - y) / px * this.cssPx; this.renderer.domElement.style.transform = `translate(${(X * this.push).toFixed(2)}px,${(Y * this.push).toFixed(2)}px) scale(${this.push.toFixed(4)})` }
-    c.position.copy(at).addScaledVector(BACK, LEN); c.rotation.set(-PITCH, Math.PI / 4, 0, 'YXZ'); c.updateMatrixWorld()
+    c.position.copy(at).addScaledVector(BACK, LEN); c.rotation.set(-PITCH, this.camYaw, 0, 'YXZ'); c.updateMatrixWorld()
     const s = this.sun, r = Math.min(46, Math.max(z, z * a) * 0.62 + 6), q = s.shadow.camera; if (Math.abs(q.right - r) > 0.5) { q.left = q.bottom = -r; q.right = q.top = r; q.updateProjectionMatrix() }
     const tx = (2 * r) / s.shadow.mapSize.x, L = s.position.clone().sub(s.target.position).normalize(), m = new THREE.Matrix4().lookAt(L, v3(), v3(0, 1, 0)), X = v3().setFromMatrixColumn(m, 0), Y = v3().setFromMatrixColumn(m, 1), g = at.clone(), sx = Math.round(g.dot(X) / tx) * tx - g.dot(X), sy = Math.round(g.dot(Y) / tx) * tx - g.dot(Y); g.addScaledVector(X, sx).addScaledVector(Y, sy)
     s.target.position.copy(g); s.position.copy(g).addScaledVector(L, 60); s.target.updateMatrixWorld()
-    this.post.u.span.value = c.far - c.near; this.post.u.unit.value = this.unit; const up = Math.min(48, (f.x + f.z) / 2 - 22); this.post.u.pan.value.set((f.x - f.z) * 0.006, -up * 0.0085 * (17 / z) ** 0.4 - 0.02); this.view.city.px.value = this.unit; this.motePx.value = this.unit
+    this.post.u.span.value = c.far - c.near; this.post.u.unit.value = this.unit; const S = Math.SQRT2 * Math.sin(this.camYaw), K = Math.SQRT2 * Math.cos(this.camYaw), up = clamp((f.x * S + f.z * K) / 2 - 22, -30, 48); this.post.u.pan.value.set((f.x * K - f.z * S) * 0.006, -up * 0.0085 * (17 / z) ** 0.4 - 0.02); this.view.city.px.value = this.unit; this.motePx.value = this.unit
   }
   private light(h: number) {
     const day = smooth(5.6, 7.4, h) * (1 - smooth(18.6, 20.6, h)), warm = Math.max(smooth(5.4, 6.8, h) * (1 - smooth(6.8, 9, h)), smooth(16.4, 18.6, h) * (1 - smooth(19, 20.6, h))), n = 1 - day; U.uNight.value = n
@@ -445,7 +449,7 @@ private talk(id: string) {
     const { input, pos, vel } = this, sc = this.view.scatter, so = this.view.solids; if (control) this.zoom = clamp(this.zoom * 1.12 ** input.zoom, 9, 30); input.look.x = input.look.y = 0
     const a = control ? input.axis() : { x: 0, y: 0, run: false }, mag = Math.min(1, Math.hypot(a.x, a.y)); this.actT = Math.max(0, this.actT - dt)
     if (this.breath <= 0) this.tired = true; if (this.breath > 0.3) this.tired = false
-    const run = a.run && !this.tired && get().food > 0, ride = this.mounted !== null, want = this.actT > 0 || this.fishing && mag < 0.2 ? 0 : mag * (ride ? (a.run ? 9.6 : 6) : run ? RUN : WALK), q = Math.SQRT1_2, n = Math.hypot(a.x, a.y) || 1, dx = (q * (a.x - a.y)) / n, dz = (-q * (a.x + a.y)) / n, k = damp(this.grounded ? 12 : 3, dt)
+    const run = a.run && !this.tired && get().food > 0, ride = this.mounted !== null, want = this.actT > 0 || this.fishing && mag < 0.2 ? 0 : mag * (ride ? (a.run ? 9.6 : 6) : run ? RUN : WALK), n = Math.hypot(a.x, a.y) || 1, dx = (RIGHT.x * a.x - Math.sin(this.camYaw) * a.y) / n, dz = (RIGHT.z * a.x - Math.cos(this.camYaw) * a.y) / n, k = damp(this.grounded ? 12 : 3, dt)
     if (this.seat && mag > 0.2) { pos.copy(this.seat); this.seat = null }
     const lead = this.behind ? this.remotes.get(this.behind) : null; if (this.behind && !lead) this.behind = null
     if (this.seat || lead) { // Sentado, o agarrado detrás de quien lleva las riendas
@@ -515,7 +519,7 @@ private talk(id: string) {
   private follow(dt: number, snap = false) { this.push = 1; const k = snap ? 1 : damp(5, dt), p = this.pos, lead = 0.28; this.focus.x += (p.x + this.vel.x * lead - this.focus.x) * k; this.focus.z += (p.z + this.vel.z * lead - this.focus.z) * k; this.focus.y += (p.y + 1.4 - this.focus.y) * (snap ? 1 : damp(4, dt)); this.zoomNow += (this.zoom - this.zoomNow) * (snap ? 1 : damp(6, dt)); if (Math.abs(this.zoom - this.zoomNow) < 0.02) this.zoomNow = this.zoom }
   snapCam() { this.follow(0, true) }
   frame(p: THREE.Vector3, z: number, wide = z) { if (this.real) wide = z; this.focus.copy(p); this.push = wide / z; this.zoomNow = wide * Math.max(1, Math.min(1.45, 0.95 / (this.camera.userData.a ?? 1.6))) }
-  private photoCam(dt: number) { this.push = 1; const a = this.input.axis(), v = (a.run ? 16 : 7) * dt, c = this.photo.pos; c.addScaledVector(RIGHT, a.x * v - this.input.look.x * 0.02).addScaledVector(v3(-Math.SQRT1_2, 0, -Math.SQRT1_2), a.y * v * 1.6 + this.input.look.y * 0.03); this.input.look.x = this.input.look.y = 0; c.x = clamp(c.x, this.pos.x - 60, this.pos.x + 60); c.z = clamp(c.z, this.pos.z - 60, this.pos.z + 60); this.photo.zoom = clamp(this.photo.zoom * 1.12 ** this.input.zoom, 5, 60); this.input.zoom = 0; this.focus.copy(c); this.zoomNow = this.photo.zoom }
+  private photoCam(dt: number) { this.push = 1; const a = this.input.axis(), v = (a.run ? 16 : 7) * dt, c = this.photo.pos; c.addScaledVector(RIGHT, a.x * v - this.input.look.x * 0.02).addScaledVector(v3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw)), a.y * v * 1.6 + this.input.look.y * 0.03); this.input.look.x = this.input.look.y = 0; c.x = clamp(c.x, this.pos.x - 60, this.pos.x + 60); c.z = clamp(c.z, this.pos.z - 60, this.pos.z + 60); this.photo.zoom = clamp(this.photo.zoom * 1.12 ** this.input.zoom, 5, 60); this.input.zoom = 0; this.focus.copy(c); this.zoomNow = this.photo.zoom }
   private titleCam(dt: number) {
     this.push = 1; const t = this.clock, b = this.body, a = this.camera.userData.a ?? 1.6, look = this.titleView === 'look', y = this.view.terrain.height(37.5, 34.5), wide = a > 1.1
     b.root.position.set(37.5, y, 34.5); this.lookTurn += (this.lookYaw - this.lookTurn) * damp(6, dt); b.root.rotation.y = look ? 0.8 + this.lookTurn + Math.sin(t * 0.5) * 0.14 : 0.6; b.update(dt, 'idle', 0, false)

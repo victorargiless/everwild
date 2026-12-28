@@ -1,6 +1,11 @@
 # Progreso · versión 0.8.2
 
 
+## 0.13.0 — Cámara que gira y cuadrícula al construir
+
+- Z y V giran la cámara a cuartos de vuelta en cualquier momento (en el móvil, un botón). La hierba y las hojas giran con ella; en el prólogo y las escenas se vuelve a la vista de siempre.
+- Al construir se ven las casillas alrededor del ratón, y el cuadro de la pieza va pequeño en la esquina.
+
 ## 0.12.6 — Tejados que se levantan siempre que toca
 
 - Se levantan también con algún hueco en las paredes (si el 70 % del borde del techo se apoya en una), con desniveles pequeños o roca debajo y en casas de hasta 900 casillas.

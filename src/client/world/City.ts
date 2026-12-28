@@ -120,10 +120,10 @@ this.decks(g); this.landmarks(g, s)
     for (let z = cz * C; z < (cz + 1) * C; z++) for (let x = cx * C; x < (cx + 1) * C; x++) {
       const h = t.height(x, z), ty = t.type(x, z); if (h === VOID) continue; const water = ty === T.agua, y = water ? h - 0.12 : h, wall = ty === T.pena
       g.quad(v3(x, y, z + 1), v3(x + 1, y, z + 1), v3(x + 1, y, z), v3(x, y, z), WHITE, water ? K.agua : K.suelo)
-      for (const [dx, dz] of [[1, 0], [0, 1]]) {
+      for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
         const q = t.height(x + dx, z + dz), b = q === VOID ? -9 : q; if (b >= y) continue; const o = v3(x + 0.5 + dx / 2, 0, z + 0.5 + dz / 2), e = v3(dz, 0, -dx).multiplyScalar(0.5), P = (k: number, Y: number) => v3(o.x + e.x * k, Y, o.z + e.z * k)
         g.quad(P(-1, b), P(1, b), P(1, y), P(-1, y), wall ? A : B, K.roca, y)
-        if (wall && y - b > 1.5) for (let k = 0; k < 2; k++) if (r() < 0.6) { const w = 0.5 + r() * 0.7, H = 0.5 + r() * (y - b) * 0.7; g.box(o.x + e.x * (r() - 0.5), b, o.z + e.z * (r() - 0.5), dx ? 0.3 + r() * 0.3 : w, H, dx ? w : 0.3 + r() * 0.3, tint(A, 0.8 + r() * 0.3), K.roca, r() * 0.5, 0.1) }
+        if (dx + dz > 0 && wall && y - b > 1.5) for (let k = 0; k < 2; k++) if (r() < 0.6) { const w = 0.5 + r() * 0.7, H = 0.5 + r() * (y - b) * 0.7; g.box(o.x + e.x * (r() - 0.5), b, o.z + e.z * (r() - 0.5), dx ? 0.3 + r() * 0.3 : w, H, dx ? w : 0.3 + r() * 0.3, tint(A, 0.8 + r() * 0.3), K.roca, r() * 0.5, 0.1) }
       }
     }
   }
