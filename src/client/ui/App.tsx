@@ -96,8 +96,6 @@ function Red() {
 /** Código que viene en un enlace de invitación: …/?mundo=ABC123 */
 const INVITED = (new URLSearchParams(location.search).get('mundo') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
 /** Publicado en internet, el servidor es siempre el de la propia página. */
-/** Letra de los rótulos dibujados en lienzo. */
-const CANVAS_FONT = () => (document.documentElement.dataset.look === 'real' ? '"Alegreya", serif' : '"Jersey 20", sans-serif')
 const HOSTED = location.protocol === 'https:' && import.meta.env.MODE !== 'artifact'
 function Invite({ code }: { code: string }) {
   const [ok, setOk] = useState(false), url = `${location.origin}/?mundo=${code}`
@@ -304,7 +302,7 @@ function Sight({ game }: P) {
         const x = (v.x * 0.5 + 0.5) * w, y = (0.5 - v.y * 0.5) * h, r = 11; g.globalAlpha = a
         const gr = g.createRadialGradient(x, y, 0, x, y, r * 2.2); gr.addColorStop(0, 'rgba(255,214,140,.95)'); gr.addColorStop(0.22, 'rgba(242,165,65,.6)'); gr.addColorStop(1, 'rgba(242,120,30,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 2.2, 0, 7); g.fill()
         if (seen.has(m.title)) continue
-        const L = m, f1 = `500 ${20 * big}px ${CANVAS_FONT()}`, f2 = `400 ${15 * big}px "Alegreya Sans", sans-serif`; g.font = f2; const lines = wrap(L.short, 170 * big); g.font = f1; const bw = Math.max(g.measureText(L.title).width, 0) , H = (22 + lines.length * 17) * big, left = x > w - 210; let by = y - r - 30 - H
+        const L = m, f1 = `500 ${20 * big}px "Jersey 20", sans-serif`, f2 = `400 ${15 * big}px "Alegreya Sans", sans-serif`; g.font = f2; const lines = wrap(L.short, 170 * big); g.font = f1; const bw = Math.max(g.measureText(L.title).width, 0) , H = (22 + lines.length * 17) * big, left = x > w - 210; let by = y - r - 30 - H
         g.font = f2; const W = Math.max(bw, ...lines.map((l) => g.measureText(l).width)), bx = left ? x - 14 - W : x + 14
         for (let k = 0; k < 7; k++) { const hit = boxes.find((b) => bx < b[0] + b[2] + 10 && bx + W + 10 > b[0] && by < b[1] + b[3] + 6 && by + H + 6 > b[1]); if (!hit) break; by = hit[1] - H - 8 }
         if (by < 64) continue
@@ -339,7 +337,7 @@ function Compass({ game }: P) {
       g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.shadowColor = 'rgba(5,14,12,.9)'; g.shadowBlur = 5
       const span = 1.9, at = (a: number) => { let q = (a - head) % 6.2832; if (q > 3.1416) q -= 6.2832; if (q < -3.1416) q += 6.2832; return q / span }, head = -game.camYaw
       const put = (a: number, f: (x: number) => void) => { const u = at(a); if (Math.abs(u) < 0.5) { g.globalAlpha = Math.min(1, (0.5 - Math.abs(u)) * 5); f(w / 2 + u * w) } }
-      for (let i = 0; i < 24; i++) put((i * Math.PI) / 12, (x) => { if (i % 6 === 0) { g.fillStyle = i ? '#efe7d3' : '#f2a541'; g.font = `500 19px ${CANVAS_FONT()}`; g.fillText('NESO'[[0, 1, 2, 3][i / 6]], x, 19) } else { g.fillStyle = 'rgba(239,231,211,.6)'; g.fillRect(x - 0.5, 9, 1, i % 3 ? 5 : 9) } })
+      for (let i = 0; i < 24; i++) put((i * Math.PI) / 12, (x) => { if (i % 6 === 0) { g.fillStyle = i ? '#efe7d3' : '#f2a541'; g.font = `500 21px "Jersey 20", sans-serif`; g.fillText('NESO'[[0, 1, 2, 3][i / 6]], x, 19) } else { g.fillStyle = 'rgba(239,231,211,.6)'; g.fillRect(x - 0.5, 9, 1, i % 3 ? 5 : 9) } })
       for (const m of game.mates()) { const dx = m.pos.x - game.pos.x, dz = m.pos.z - game.pos.z; put(Math.atan2(dx, -dz), (x) => { g.fillStyle = m.lantern ? '#ffc766' : '#9ed3c2'; g.beginPath(); g.arc(x, 29, 4, 0, 7); g.fill(); g.font = '500 12px "Alegreya Sans", sans-serif'; g.fillText(`${m.name} ${Math.round(Math.hypot(dx, dz))} m`, x, 43) }) }
       const q = get().settings.guide === 'completa' ? game.story.goal() : null
       if (q) { const dx = q[0] - game.pos.x, dz = q[1] - game.pos.z, a = Math.atan2(dx, -dz), d = Math.hypot(dx, dz); let e = at(a); e = Math.max(-0.485, Math.min(0.485, e)); const x = w / 2 + e * w; g.globalAlpha = 1; g.fillStyle = '#f2a541'; g.beginPath(); g.moveTo(x, 23); g.lineTo(x + 5, 29); g.lineTo(x, 35); g.lineTo(x - 5, 29); g.closePath(); g.fill(); if (d > 6) { g.font = '700 12px "Alegreya Sans", sans-serif'; g.textAlign = e < -0.45 ? 'left' : e > 0.45 ? 'right' : 'center'; g.fillText(`${Math.round(d)} m`, x, 43) } }

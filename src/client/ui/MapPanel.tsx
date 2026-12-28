@@ -56,7 +56,7 @@ export function MapPanel({ game }: { game: Game }) {
     const paint = () => {
       id = requestAnimationFrame(paint); if (stale && performance.now() - stale > 110) bake()
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false; const k = S / shot.S; g.drawImage(base, X(shot.cx, shot.cz) - (W / 2) * k, Y(shot.cx, shot.cz, 0) - (H / 2) * k, W * k, H * k)
-      g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 5 * d; g.strokeStyle = 'rgba(48,24,30,.92)'; g.font = document.documentElement.dataset.look === 'real' ? `700 ${17 * d}px "Alegreya", serif` : `400 ${19 * d}px "Jersey 20", sans-serif`
+      g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 5 * d; g.strokeStyle = 'rgba(48,24,30,.92)'; g.font = `400 ${19 * d}px "Jersey 20", sans-serif`
       const at = (x: number, z: number): [number, number] => [X(x, z), Y(x, z, Math.max(0, t.peek(Math.floor(x), Math.floor(z))[0]))], boxes: number[][] = []
       // Los nombres no se pisan: al acercar van saliendo los demás
       const name = (text: string, x: number, y: number, col: string) => { const w = g.measureText(text).width / 2 + 5 * d, h = 11 * d; if (x < -w || x > W + w || y < 0 || y > H + h) return; x = Math.max(w, Math.min(W - w, x)); if (boxes.some((q) => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - y) < q[3] + h)) return; boxes.push([x, y, w, h]); g.strokeText(text, x, y); g.fillStyle = col; g.fillText(text, x, y) }

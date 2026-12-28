@@ -213,7 +213,6 @@ kbd{font:700 .92rem/1 var(--body);min-width:1.75em;padding:.38em .45em;text-alig
 @media(max-width:700px){.mapkey span{display:none}.mapbtns button{padding:0 .7rem;font-size:1rem}}
 
 /* Aspecto realista: ni letra ni dibujos a píxeles */
-:root[data-look='real']{--title:'Alegreya','Alegreya Sans',serif}
 :root[data-look='real'] img,:root[data-look='real'] canvas{image-rendering:auto}
 body{font-variant-numeric:lining-nums}
 

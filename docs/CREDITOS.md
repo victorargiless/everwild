@@ -9,4 +9,3 @@ Gráficos, música y sonidos: generados por código en este proyecto. Tipografí
 - Hierba, camino, hojarasca, risco, roca y corteza de pino: Poly Haven, ambientCG (Ground037, Rock023) y cc0-textures. CC0.
 - Musgo y grava: muestras de Google Filament.
 - Corteza de roble y ramas de roble, fresno y álamo: ez-tree, Daniel Greenheck. MIT.
-- Letra Alegreya: Juan Pablo del Peral, Huerta Tipográfica. SIL OFL.
