@@ -22,7 +22,7 @@ float fb(vec2 p){ return vn(p)*.55+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.15; }
 vec3 s(float r,float g,float b){ return pow(vec3(r,g,b)/255.,vec3(2.2)); }
 `
 const BRUSH = /* glsl */ `
-uniform sampler2D uCells; uniform highp sampler2DArray uMat,uNor; uniform float uReal; uniform float uTime,uNight,uFire,uFaro,uLit,uCave; uniform vec4 uWake,uSense; uniform vec3 uAmbUp,uAmbL,uAmbR,uMistC,uSunCol; uniform vec3 uFeet[4];
+uniform sampler2D uCells; uniform highp sampler2DArray uMat,uNor; uniform float uTime,uNight,uFire,uFaro,uLit,uCave; uniform vec4 uWake,uSense; uniform vec3 uAmbUp,uAmbL,uAmbR,uMistC,uSunCol; uniform vec3 uFeet[4];
 varying vec3 vWP,vWN,vLP; varying vec2 vQ; varying float vK; varying float vTop;
 vec4 cell(vec2 p){ return texelFetch(uCells,ivec2(mod(floor(p),${N}.)),0); }
 float wakeAt(vec2 p){ return uWake.w*smoothstep(uWake.z,uWake.z-5.,distance(p,uWake.xy)); }
@@ -86,12 +86,15 @@ void realGround(vec2 p,out vec3 c,out vec2 B){
 void realStone(vec2 p,float w,float h,vec3 tint,out vec3 c,out vec2 B,out float e){ vec2 id,l; ashlar(p+vec2(vn(p*1.1),vn(p*1.1+5.))*.07,w,h,e,id,l); vec2 o=vec2(h2(id+1.),h2(id+2.))*7.; float k=h2(id+5.); c=mix(M(5.,p*.36+o),M(4.,p*.31+o.yx),step(.5,k))*tint*(1.9+.7*h2(id+9.)); B=mix(Nr(5.,p*.36+o),Nr(4.,p*.31+o.yx),step(.5,k)); float j=smoothstep(.1,.02,e); B+=(l-.5)*smoothstep(.16,.03,e)*2.2; c=mix(c,M(2.,p*.4)*.75,j*.9); c*=1.-.35*smoothstep(.2,.06,e); }
 `
 
+/** Todos los materiales del juego, para volver a compilarlos al cambiar de aspecto. */
+const MATS = new Set<THREE.Material>()
+export const restyle = () => { for (const m of MATS) m.needsUpdate = true }
 export interface PaintOpts { sprite?: THREE.Texture; skin?: boolean; side?: THREE.Side }
 /** El único material opaco del juego. Guarda además normal y clase para dibujar el contorno. */
 export function paint(o: PaintOpts = {}): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.side ?? THREE.FrontSide, ...(o.sprite ? { map: o.sprite, alphaTest: 0.5 } : {}) })
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U)
+    Object.assign(sh.uniforms, U); const style = `#define uReal ${U.uReal.value > 0.5 ? '1.' : '0.'}\n`
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       attribute float aK,aT; uniform vec4 uHit; varying vec3 vWP,vWN,vLP; varying vec2 vQ; varying float vK,vTop; uniform float uTime,uWind; uniform vec3 uFeet[4];`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vLP=position; vK=aK; vQ=uv; { vec3 q=(modelMatrix*vec4(position,1.)).xyz; float h=uTime-uHit.z; if(h<.5&&distance(q.xz,uHit.xy)<uHit.w){ float k=sin(h*42.)*exp(-h*8.)*.07; transformed.xz+=vec2(k,-k)*clamp(position.y,0.,3.)*.5; } } ${o.sprite ? `{ float w=aT; vec3 q=position; float g=sin(uTime*1.3+q.x*.35+q.z*.3)*.6+sin(uTime*2.7+q.x*1.1)*.25; transformed.xz+=vec2(.09,-.06)*w*g*(.5+uWind); if(aK>.5) for(int i=0;i<4;i++){ vec2 d=q.xz-uFeet[i].xz; float r=length(d); transformed.xz+=normalize(d+.001)*w*.35*smoothstep(.75,.1,r)*step(abs(q.y-uFeet[i].y),1.2); } }` : ''}`)
@@ -152,8 +155,9 @@ export function paint(o: PaintOpts = {}): THREE.MeshLambertMaterial {
       gInfo=vec4(normalize(vWN)*.5+.5, ${o.sprite ? '(vWP.y<-4.5?.1:.3)' : o.skin ? '.8' : 'vWP.y<-4.5?.1:vK>5.5&&vK<6.5?.3:vK>10.5&&vK<11.5?.8:.55'});
       #include <opaque_fragment>`)
       .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', '')
+    sh.fragmentShader = style + sh.fragmentShader
   }
-  m.customProgramCacheKey = () => `paint${!!o.sprite}${!!o.skin}`
+  MATS.add(m); m.addEventListener('dispose', () => MATS.delete(m)); m.customProgramCacheKey = () => `paint${!!o.sprite}${!!o.skin}${U.uReal.value}`
   return m
 }
 

@@ -34,9 +34,14 @@ export function App({ game }: { game: Game | null }) {
 
 function Fade() { const on = useUi((s) => s.fade || !!s.cine?.black); return <div className="fade" style={{ opacity: on ? 1 : 0 }} aria-hidden="true" /> }
 
+/** Si la primera carga se alarga, se dice por qué y se ofrece otra salida. */
+function Patience() {
+  const [n, setN] = useState(0); useEffect(() => { const t = setInterval(() => setN((q) => q + 1), 1000); return () => clearInterval(t) }, [])
+  return n < 5 ? null : <p className="wait">Preparando los gráficos. La primera vez tarda un poco más.{n > 14 && <><br /><a href="?ligero">Abrir en modo ligero</a></>}</p>
+}
 function Loading() {
   const v = useUi((s) => s.load), e = useUi((s) => s.error)
-  return <div className="load"><h1>Everwild</h1>{e ? <p className="err" style={{ marginTop: 24 }}>{e}</p> : <div className="bar" role="progressbar" aria-label="Preparando la ciudad" aria-valuenow={Math.round(v * 100)}><i style={{ width: `${v * 100}%` }} /></div>}</div>
+  return <div className="load"><h1>Everwild</h1>{e ? <p className="err" style={{ marginTop: 24 }}>{e}</p> : <div className="bar" role="progressbar" aria-label="Preparando la ciudad" aria-valuenow={Math.round(v * 100)}><i style={{ width: `${v * 100}%` }} /></div>}{!e && <Patience />}</div>
 }
 
 const Range = ({ label, value, min, max, step, show, on }: { label: string; value: number; min: number; max: number; step: number; show?: string; on: (v: number) => void }) =>
@@ -139,7 +144,7 @@ function SettingsForm({ game }: P) {
   const up = (p: Partial<Settings>) => { const n = { ...get().settings, ...p }; set({ settings: n }); persist('settings', n); if (p.voice !== undefined) { game.voice.on = p.voice; if (!p.voice) game.voice.stop() } if (p.vol) game.sound.setVolumes(p.vol); if (p.style) void game.setStyle(p.style === 'real'); if (p.quality) void game.setQuality(p.quality) }
   const pc = (v: number) => `${Math.round(v * 100)} %`
   return <>
-    <Seg<Quality> label="Resolución" v={s.quality} on={(quality) => up({ quality })} opts={[['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', '4K']]} />
+    <Seg<Quality> label="Resolución" v={s.quality} on={(quality) => up({ quality, picked: true })} opts={[['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', '4K']]} />
     <Check label="Bajar la resolución si va lento" on={s.auto} set={(auto) => up({ auto })} />
     <Seg<Guide> label="Guía" v={s.guide} on={(guide) => up({ guide })} opts={[['completa', 'Completa'], ['discreta', 'Discreta'], ['ninguna', 'Ninguna']]} />
     <p className="note" style={{ marginTop: '-.6rem' }}>{{ completa: 'El objetivo siempre a la vista, y la Brasa va delante.', discreta: 'El objetivo aparece un momento. La Brasa va delante.', ninguna: 'Sin objetivos ni luz que guíe. El diario sigue ahí.' }[s.guide]}</p>

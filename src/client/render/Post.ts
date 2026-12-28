@@ -15,8 +15,8 @@ export class Post {
   readonly u = { tB: { value: null as THREE.Texture | null }, tC: { value: null as THREE.Texture | null }, tN: { value: null as THREE.Texture | null }, tD: { value: null as THREE.Texture | null }, px: { value: new THREE.Vector2() }, pan: { value: new THREE.Vector2() }, span: { value: 100 }, unit: { value: 24 }, bg: { value: 1 }, ...U }
 
   constructor() {
-    this.q.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: 'out vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
-      fragmentShader: /* glsl */ `precision highp float; in vec2 v; out vec4 o; uniform sampler2D tC,tN,tB; uniform highp sampler2D tD; uniform vec2 px,pan; uniform float bg,span,unit,uNight,uTime,uCave,uReal; uniform vec4 uSense; uniform vec3 uMistC,uSunCol;
+    this.q.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { uReal: '1.' }, depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: 'out vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
+      fragmentShader: /* glsl */ `precision highp float; in vec2 v; out vec4 o; uniform sampler2D tC,tN,tB; uniform highp sampler2D tD; uniform vec2 px,pan; uniform float bg,span,unit,uNight,uTime,uCave; uniform vec4 uSense; uniform vec3 uMistC,uSunCol;
       float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
       float fb(vec2 p){ return vn(p)*.5+vn(p*2.03+7.)*.27+vn(p*4.1+3.)*.15+vn(p*8.3)*.08; }
@@ -63,6 +63,9 @@ export class Post {
     this.target.textures[1].type = THREE.UnsignedByteType; this.target.textures[1].minFilter = this.target.textures[1].magFilter = THREE.NearestFilter
     this.u.tC.value = this.target.textures[0]; this.u.tN.value = this.target.textures[1]; this.u.tD.value = this.target.depthTexture; this.u.px.value.set(1 / w, 1 / h)
   }
+  style(real: boolean) { const m = this.q.material as THREE.ShaderMaterial; m.defines.uReal = real ? '1.' : '0.'; m.needsUpdate = true }
+  /** Prepara sus sombreadores sin parar la página. */
+  async warm(r: THREE.WebGLRenderer) { const full = this.q.material; r.setRenderTarget(null); await r.compileAsync(this.q, this.cam); this.q.material = this.bloom; r.setRenderTarget(this.small); const p = r.compileAsync(this.q, this.cam); this.q.material = full; r.setRenderTarget(null); await p }
   render(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null = null) {
     const full = this.q.material, g = this.g, w = this.small.width, h = this.small.height; this.q.material = this.bloom
     g.cut.value = 1.35 - 0.7 * Math.max(U.uNight.value, U.uCave.value); g.tS.value = this.target.textures[0]; g.d.value.set(this.u.px.value.x, this.u.px.value.y); r.setRenderTarget(this.small); r.render(this.q, this.cam)

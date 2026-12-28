@@ -22,7 +22,7 @@ import { Voice } from './audio/Voice'
 import { Animal, Body } from './entities/Body'
 import { Input } from './Input'
 import { LocalLink, SocketLink, type Link } from './net/Link'
-import { glowMat, paint, U } from './render/paint'
+import { glowMat, paint, restyle, U } from './render/paint'
 import { Post } from './render/Post'
 import { loadReal, type Real } from './render/real'
 import { atlas } from './render/sprites'
@@ -114,12 +114,33 @@ export class Game {
     const p = new THREE.BufferGeometry(); p.setAttribute('position', new THREE.BufferAttribute(new Float32Array(24), 3)); p.setAttribute('aK', new THREE.BufferAttribute(Float32Array.from({ length: 8 }, (_, i) => i), 1))
     this.flies = new THREE.Points(p, glowMat('attribute float aK; uniform float uTime; void main(){ float a=aK*2.4+uTime*(2.+mod(aK,3.)); vec4 w=modelMatrix*vec4(sin(a)*(.35+.05*aK),1.05+sin(uTime*3.+aK*2.)*.22,cos(a*1.3)*.4,1.); gl_Position=projectionMatrix*viewMatrix*w; gl_PointSize=2.; }', 'void main(){ o0=vec4(.03,.015,.02,1.); o1=vec4(0.); }', {}, THREE.NormalBlending)); this.flies.frustumCulled = false; this.flies.visible = false; this.scene.add(this.flies)
   }
+  /**
+   * Qué calidad aguanta este equipo: se dibujan unos fotogramas en la más baja y se cronometran.
+   * Si la carga anterior no llegó a terminar, se entra directamente en modo ligero.
+   */
+  private async measure() {
+    const gl = this.renderer.getContext(), px = new Uint8Array(4), frame = () => { const t = performance.now(); this.step(0.016); this.draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t }
+    const beat = () => new Promise((r) => setTimeout(r, 0)); frame(); await beat(); const T = [frame()]; await beat(); while (T.length < 5 && T[0] < 220) { T.push(frame()); await beat() } // La primera no cuenta: ahí se termina de compilar
+    return Math.min(...T)
+  }
+  /** Prepara los sombreadores en segundo plano, sin congelar la página. */
+  private async warm() { this.renderer.setRenderTarget(this.post.target); const p = this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(null); await Promise.race([Promise.all([p, this.post.warm(this.renderer)]), new Promise((r) => setTimeout(r, 45_000))]) }
+  lite = false
   async init(seed = hashString('everwild')) {
+    const s = get().settings, q = new URLSearchParams(location.search), stuck = recall<{ n: number }>('arranque', { n: 0 }).n > 0, test = q.has('manual'); this.lite = q.has('ligero') || (stuck && !test)
+    persist('arranque', { n: 1 }); addEventListener('pagehide', () => { if (get().screen === 'loading' && performance.now() < 6000) persist('arranque', { n: 0 }) })
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); persist('arranque', { n: 1 }); set({ busy: null, screen: 'loading', error: 'Este equipo se ha quedado sin memoria gráfica. Recarga la página y entrará en modo ligero.' }) })
     const tick = (v: number) => { set({ load: v }); return new Promise((r) => setTimeout(r, 0)) }
-    await tick(0.1); this.setup(get().settings.quality); await tick(0.2); U.uMat.value = blank(); U.uNor.value = blank(); await this.setStyle(get().settings.style !== 'pixel'); await tick(0.3); this.openView(seed); await tick(0.8)
+    const choose = !s.picked && s.quality !== 'ultra' && !this.lite && !test; await tick(0.1); this.setup(this.lite || choose ? 'baja' : s.quality); await tick(0.2); U.uMat.value = blank(); U.uNor.value = blank(); await this.setStyle(s.style !== 'pixel' && !this.lite); await tick(0.3); this.openView(seed); await tick(0.8)
     this.body = new Body(get().look, true); this.scene.add(this.body.root)
     for (const v of VECINOS) { const b = new Body(VECINO_LOOK[v.id]); b.root.position.set(v.x, this.view.terrain.height(v.x, v.z), v.z); this.scene.add(b.root); this.folk.set(v.id, { body: b, yaw: v.yaw, base: v.yaw, said: -1 }) }
-    await tick(1); set({ screen: 'title' })
+    if (!test) {
+      await tick(0.85); this.step(0.016); await this.warm(); await tick(0.95); const ms = choose ? await this.measure() : 0
+      if (choose) { if (ms > 70) { this.lite = true; await this.setStyle(false); await this.warm() } else { const best: Quality = ms < 6 && !get().touch ? 'alta' : ms < 15 ? 'media' : 'baja'; if (best !== 'baja') this.setup(best); set({ settings: { ...get().settings, quality: best } }) } }
+      if (this.lite) { this.renderer.shadowMap.enabled = false; restyle(); set({ settings: { ...get().settings, quality: 'baja', style: 'pixel' } }) }
+      setTimeout(() => persist('arranque', { n: 0 }), 4000)
+    }
+    await tick(1); set({ screen: 'title' }); if (this.lite) toast({ kind: 'note', text: 'Modo ligero: gráficos sencillos para que vaya fluido. Se cambia en Ajustes.' }, 6000)
   }
   private setup(q: Quality) { this.quality = q; const s = this.sun.shadow; s.mapSize.set(GRAIN[q].shadow, GRAIN[q].shadow); s.map?.dispose(); s.map = null; this.coarse = 0; this.resize() }
   private openView(seed: number) {
@@ -134,7 +155,7 @@ export class Game {
   /** Realista o píxel. Las texturas se descargan la primera vez; si fallan, se queda el píxel. */
   async setStyle(real: boolean) {
     if (real && !this.photos) try { this.photos = await loadReal() } catch { real = false }
-    this.real = real; document.documentElement.dataset.look = real ? 'real' : 'pixel'; U.uReal.value = real ? 1 : 0; if (this.photos) { U.uMat.value = this.photos.color; U.uNor.value = this.photos.relief }
+    this.real = real; document.documentElement.dataset.look = real ? 'real' : 'pixel'; U.uReal.value = real ? 1 : 0; this.post.style(real); restyle(); if (real && this.lite) { this.lite = false; this.renderer.shadowMap.enabled = true } if (this.photos) { U.uMat.value = this.photos.color; U.uNor.value = this.photos.relief }
     this.renderer.shadowMap.type = real ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; this.renderer.domElement.style.imageRendering = real ? 'auto' : 'pixelated'
     if (this.view) { this.view.city.setReal(real, real ? this.photos!.plants : this.tex); this.last.set(1e6, 0, 0); this.view.dirty = true; this.thumbs.clear() } this.resize()
   }
@@ -340,9 +361,9 @@ private talk(id: string) {
   start() { this.prev = performance.now(); const f = (t: number) => { this.raf = requestAnimationFrame(f); const dt = Math.min(0.1, (t - this.prev) / 1000); this.prev = t; if (get().screen !== 'loading' && this.view) { this.adapt(dt); this.step(Math.min(dt, 0.05)); this.draw() } }; this.raf = requestAnimationFrame(f) }
   stop() { cancelAnimationFrame(this.raf) }
   /** Si el equipo no llega, engorda el píxel antes que perder fluidez. */
-  private adapt(dt: number) { if (!get().settings.auto || document.hidden) return; this.slow = lerp(this.slow || dt, dt, 0.04); if ((this.hudT += dt) < 3) return; this.hudT = 0; if (this.slow <= 1 / 38) return
+  private adapt(dt: number) { if (!get().settings.auto || document.hidden) return; this.slow = lerp(this.slow || dt, dt, 0.04); const bad = this.slow > 1 / 16; if ((this.hudT += dt) < (bad ? 1.2 : 3)) return; this.hudT = 0; if (this.slow <= 1 / 38) return
     // Primero se afinan las sombras; el píxel solo engorda si hace falta
-    const s = this.sun.shadow; if (s.mapSize.x > 1024) { s.mapSize.set(1024, 1024); s.map?.dispose(); s.map = null } else if (this.coarse < (this.real ? 3 : get().touch ? 1 : 2)) { this.coarse++; this.resize() } }
+    const s = this.sun.shadow; if (s.mapSize.x > 1024) { s.mapSize.set(1024, 1024); s.map?.dispose(); s.map = null } else if (this.coarse < (this.real ? 4 : 2)) { this.coarse = Math.min(4, this.coarse + (bad ? 2 : 1)); this.resize() } else if (bad && this.real) { void this.setStyle(false); toast({ kind: 'note', text: 'He puesto gráficos más sencillos para que vaya fluido. Se cambia en Ajustes.' }, 6000) } }
 
   step(dt: number) {
     this.clock += dt; this.srvClock += dt; U.uTime.value += dt; U.uWind.value = 0.45 + 0.35 * Math.sin(this.clock * 0.23)

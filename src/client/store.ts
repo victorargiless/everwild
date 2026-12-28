@@ -8,7 +8,7 @@ import type { Volumes } from './audio/Sound'
 
 export type Quality = 'baja' | 'media' | 'alta' | 'ultra'
 export type Guide = 'completa' | 'discreta' | 'ninguna'
-export interface Settings { quality: Quality; auto: boolean; vol: Volumes; voice?: boolean; style?: 'real' | 'pixel'; guide: Guide }
+export interface Settings { quality: Quality; /** La ha elegido la persona, no el juego. */ picked?: boolean; auto: boolean; vol: Volumes; voice?: boolean; style?: 'real' | 'pixel'; guide: Guide }
 export interface Toast { id: number; kind: 'got' | 'note' | 'place' | 'done' | 'level'; text: string; sub?: string; item?: ItemId }
 export type Panel = 'cuaderno' | null | 'pausa' | 'mochila' | 'fabricar' | 'construir' | 'historia' | 'mapa' | 'foto' | 'carta' | 'chat'
 export interface Ui {
