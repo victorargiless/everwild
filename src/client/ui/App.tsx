@@ -37,11 +37,11 @@ function Fade() { const on = useUi((s) => s.fade || !!s.cine?.black); return <di
 /** Si la primera carga se alarga, se dice por qué y se ofrece otra salida. */
 function Patience() {
   const [n, setN] = useState(0); useEffect(() => { const t = setInterval(() => setN((q) => q + 1), 1000); return () => clearInterval(t) }, [])
-  return n < 5 ? null : <p className="wait">Preparando los gráficos. La primera vez tarda un poco más.{n > 14 && <><br /><a href="?ligero">Abrir en modo ligero</a></>}</p>
+  return n < 5 ? null : <p className="wait">Preparando los gráficos. La primera vez tarda un poco más.{n > 14 && <><br /><a href="?ligero">Abrir en modo básico</a></>}</p>
 }
 function Loading() {
-  const v = useUi((s) => s.load), e = useUi((s) => s.error)
-  return <div className="load"><h1>Everwild</h1>{e ? <p className="err" style={{ marginTop: 24 }}>{e}</p> : <div className="bar" role="progressbar" aria-label="Preparando la ciudad" aria-valuenow={Math.round(v * 100)}><i style={{ width: `${v * 100}%` }} /></div>}{!e && <Patience />}</div>
+  const v = useUi((s) => s.load), e = useUi((s) => s.error), step = useUi((s) => s.step), gpu = useUi((s) => s.gpu)
+  return <div className="load"><h1>Everwild</h1>{e ? <p className="err" style={{ marginTop: 24 }}>{e}</p> : <div className="bar" role="progressbar" aria-label="Preparando la ciudad" aria-valuenow={Math.round(v * 100)}><i style={{ width: `${v * 100}%` }} /></div>}<p className="step">{step}{gpu && <><br />{gpu}</>}</p>{!e && <Patience />}</div>
 }
 
 const Range = ({ label, value, min, max, step, show, on }: { label: string; value: number; min: number; max: number; step: number; show?: string; on: (v: number) => void }) =>
@@ -141,7 +141,7 @@ function LookPage({ game, back }: P & { back: () => void }) {
 }
 function SettingsForm({ game }: P) {
   const s = useUi((u) => u.settings)
-  const up = (p: Partial<Settings>) => { const n = { ...get().settings, ...p }; set({ settings: n }); persist('settings', n); if (p.voice !== undefined) { game.voice.on = p.voice; if (!p.voice) game.voice.stop() } if (p.vol) game.sound.setVolumes(p.vol); if (p.style) void game.setStyle(p.style === 'real'); if (p.quality) void game.setQuality(p.quality) }
+  const up = (p: Partial<Settings>) => { const n = { ...get().settings, ...p }; set({ settings: n }); persist('settings', n); if (p.voice !== undefined) { game.voice.on = p.voice; if (!p.voice) game.voice.stop() } if (p.vol) game.sound.setVolumes(p.vol); if (p.style) void game.setStyle(p.style); if (p.quality) void game.setQuality(p.quality) }
   const pc = (v: number) => `${Math.round(v * 100)} %`
   return <>
     <Seg<Quality> label="Resolución" v={s.quality} on={(quality) => up({ quality, picked: true })} opts={[['baja', 'Baja'], ['media', 'Media'], ['alta', 'Alta'], ['ultra', '4K']]} />
@@ -152,7 +152,7 @@ function SettingsForm({ game }: P) {
     <Check label="Voz de la abuela" on={s.voice ?? true} set={(voice) => up({ voice })} />
     <Range label="Efectos" value={s.vol.effects} min={0} max={1} step={0.05} show={pc(s.vol.effects)} on={(effects) => up({ vol: { ...s.vol, effects } })} />
     <Range label="Naturaleza" value={s.vol.ambient} min={0} max={1} step={0.05} show={pc(s.vol.ambient)} on={(ambient) => up({ vol: { ...s.vol, ambient } })} />
-    <Check label="Gráficos realistas" on={s.style !== 'pixel'} set={(v) => up({ style: v ? 'real' : 'pixel' })} />
+    <Seg<'real' | 'pixel' | 'simple'> label="Gráficos" v={s.style ?? 'real'} opts={[['real', 'Realistas'], ['pixel', 'Píxel'], ['simple', 'Básicos']]} on={(style) => up({ style, picked: true })} />
   </>
 }
 

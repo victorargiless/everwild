@@ -86,6 +86,20 @@ void realGround(vec2 p,out vec3 c,out vec2 B){
 void realStone(vec2 p,float w,float h,vec3 tint,out vec3 c,out vec2 B,out float e){ vec2 id,l; ashlar(p+vec2(vn(p*1.1),vn(p*1.1+5.))*.07,w,h,e,id,l); vec2 o=vec2(h2(id+1.),h2(id+2.))*7.; float k=h2(id+5.); c=mix(M(5.,p*.36+o),M(4.,p*.31+o.yx),step(.5,k))*tint*(1.9+.7*h2(id+9.)); B=mix(Nr(5.,p*.36+o),Nr(4.,p*.31+o.yx),step(.5,k)); float j=smoothstep(.1,.02,e); B+=(l-.5)*smoothstep(.16,.03,e)*2.2; c=mix(c,M(2.,p*.4)*.75,j*.9); c*=1.-.35*smoothstep(.2,.06,e); }
 `
 
+/** El mismo mundo con colores lisos: para equipos que no pueden con el dibujo completo. */
+export const LOOK = { plain: false }
+const FLAT = /* glsl */ `vec3 em=vec3(0.),pn=normalize(vWN); { int k=int(vK+.5); vec3 c=vColor.rgb,n=vWN; vec4 q=cell(vWP.xz); float L=floor(q.a+.5),t=h2(floor(vWP.xz*3.)),dep=vTop-vWP.y; vec2 w=abs(n.x)>abs(n.z)?vec2(-vWP.z,vWP.y):vec2(vWP.x,vWP.y);
+        vec3 G=q.b>.5?s(218.,228.,240.):L<1.5?s(150.,166.,66.):L<2.5?s(206.,156.,58.):L<3.5?s(186.,180.,78.):L<4.5?s(108.,158.,62.):L<5.5?s(224.,146.,94.):s(84.,112.,122.); G*=.9+.16*t;
+        vec2 f=fract(vWP.xz/1.5); vec3 P=mix(s(212.,130.,92.),s(150.,76.,58.),step(min(f.x,f.y),.05))*(.95+.08*t);
+        if(k==0) c=q.r>6.5?s(30.,28.,42.):q.r>5.5?s(110.,110.,128.)*(.92+.14*t):q.r>4.5?mix(P,G,.6):abs(q.r-3.)<.1?s(170.,122.,82.)*(.75+.25*step(.12,fract(vWP.x*3.6))):abs(q.r-2.)<.1?G:P;
+        else if(k==1){ float r=floor(w.y); vec2 b=vec2(fract(w.x/1.75+r*.5),fract(w.y)); c*=n.y>.6?P:s(198.,116.,80.)*(1.-.35*step(min(b.x*1.75,b.y),.06))*mix(1.,.62,clamp(dep/9.,0.,1.)); }
+        else if(k==2) c*=s(204.,122.,84.)*(.94+.1*h1(floor(vWP.y*2.)))*mix(1.,.66,clamp((dep-3.)/13.,0.,1.));
+        else if(k==5) c=G; else if(k==6){ if(dep>.26+.16*h1(floor((vWP.x+vWP.z)*5.))) discard; c=G*.86; }
+        else if(k==9) c=s(48.,140.,156.)*(.94+.1*h2(floor(vWP.xz*2.+vec2(uTime*.5,0.))));
+        else if(k==7) em=vec3(1.9,.95,.32)*uNight*uLit; else if(k==12) em=c*(.12+uLit*(.23+uNight*1.5)); else if(k==14) em=c*(.4+uNight*1.3); else if(k==15) em=vec3(1.7,1.,.42)*uNight; else if(k==16) em=c*uFaro*(1.1+uNight*2.2);
+        else if(k==13){ float a=step(length(vQ-vec2(0.,1.95)),.24); a=max(a,step(abs(vQ.x),.04)*step(vQ.y,1.72)*step(.35,vQ.y)); c=s(170.,104.,78.); em=vec3(2.6,1.1,.2)*a*(uFaro+.05+uNight*.15); }
+        diffuseColor.rgb=c; }`
+
 /** Todos los materiales del juego, para volver a compilarlos al cambiar de aspecto. */
 const MATS = new Set<THREE.Material>()
 export const restyle = () => { for (const m of MATS) m.needsUpdate = true }
@@ -102,7 +116,7 @@ export function paint(o: PaintOpts = {}): THREE.MeshLambertMaterial {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       layout(location=1) out highp vec4 gInfo; ${NOISE}${BRUSH}`)
       .replace('#include <map_fragment>', o.sprite ? `{ vec4 t=texture2D(map,vMapUv); float al=1.; if(uReal>.5){ al=clamp((t.a-.4)/max(fwidth(t.a),.001)+.5,0.,1.); if(al<.05) discard; } else if(t.a<.5) discard; diffuseColor=vec4(pow(t.rgb,vec3(2.2)),al); }` : '')
-      .replace('#include <color_fragment>', o.sprite ? `vec3 pn=normalize(vWN); if(uReal>.5&&vK<1.5){ vec3 vc=vColor.rgb/max(max(vColor.r,vColor.g),max(vColor.b,.001)); float gl=dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb=mix(vec3(gl),diffuseColor.rgb,.86)*mix(vec3(1.),vc,.3)*(1.22+.7*(fb(vWP.xz*.3)-.5)); if(vK>.5) diffuseColor.rgb*=mix(.5,1.12,smoothstep(0.,.75,fract(vMapUv.y*6.))); } else diffuseColor.rgb*=vColor.rgb*mix(1.,1.25,uReal); if(vK<1.5) diffuseColor.rgb*=1.+.16*gust(vWP.xz); diffuseColor.rgb*=mix(vec3(1.),vec3(.95,1.05,.88),wakeAt(vWP.xz)*step(vK,1.5)); if(vK>1.5&&vK<2.5){ vec2 id=floor(vWP.xz*1.4); float tw=pow(max(0.,sin(uTime*1.15+h2(id)*6.283)),40.); diffuseColor.rgb*=mix(1.16,.8,uReal); diffuseColor.rgb+=vec3(.5,.4,.2)*tw*smoothstep(.1,.5,diffuseColor.g+diffuseColor.r); } if(vK<1.5){ float sn=snowAt(vWP.xz); diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.96,.84),woodAt(vWP.xz)); if(vWP.y-cell(vWP.xz).g<.9) diffuseColor.rgb*=mix(vec3(1.),vec3(1.4,.95,.6),fallAt(vWP.xz)); { float L=floor(cell(edge(vWP.xz)).a+.5); if(vWP.y-cell(vWP.xz).g<.9){ if(abs(L-5.)<.1) diffuseColor.rgb*=vec3(1.7,1.05,.62); if(abs(L-6.)<.1) diffuseColor.rgb*=vec3(.7,.85,1.75); if(abs(L-3.)<.1) diffuseColor.rgb*=vec3(1.12,1.05,.8); } } diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.84,.94)*(.35+1.3*dot(diffuseColor.rgb,vec3(.4,.5,.1))),sn*(.35+.4*step(.45,vn(vWP.xz*3.+vWP.y*4.)))); }` : `
+      .replace('#include <color_fragment>', LOOK.plain ? (o.sprite ? 'vec3 pn=normalize(vWN); diffuseColor.rgb*=vColor.rgb;' : FLAT) : o.sprite ? `vec3 pn=normalize(vWN); if(uReal>.5&&vK<1.5){ vec3 vc=vColor.rgb/max(max(vColor.r,vColor.g),max(vColor.b,.001)); float gl=dot(diffuseColor.rgb,vec3(.3,.59,.11)); diffuseColor.rgb=mix(vec3(gl),diffuseColor.rgb,.86)*mix(vec3(1.),vc,.3)*(1.22+.7*(fb(vWP.xz*.3)-.5)); if(vK>.5) diffuseColor.rgb*=mix(.5,1.12,smoothstep(0.,.75,fract(vMapUv.y*6.))); } else diffuseColor.rgb*=vColor.rgb*mix(1.,1.25,uReal); if(vK<1.5) diffuseColor.rgb*=1.+.16*gust(vWP.xz); diffuseColor.rgb*=mix(vec3(1.),vec3(.95,1.05,.88),wakeAt(vWP.xz)*step(vK,1.5)); if(vK>1.5&&vK<2.5){ vec2 id=floor(vWP.xz*1.4); float tw=pow(max(0.,sin(uTime*1.15+h2(id)*6.283)),40.); diffuseColor.rgb*=mix(1.16,.8,uReal); diffuseColor.rgb+=vec3(.5,.4,.2)*tw*smoothstep(.1,.5,diffuseColor.g+diffuseColor.r); } if(vK<1.5){ float sn=snowAt(vWP.xz); diffuseColor.rgb*=mix(vec3(1.),vec3(.82,.96,.84),woodAt(vWP.xz)); if(vWP.y-cell(vWP.xz).g<.9) diffuseColor.rgb*=mix(vec3(1.),vec3(1.4,.95,.6),fallAt(vWP.xz)); { float L=floor(cell(edge(vWP.xz)).a+.5); if(vWP.y-cell(vWP.xz).g<.9){ if(abs(L-5.)<.1) diffuseColor.rgb*=vec3(1.7,1.05,.62); if(abs(L-6.)<.1) diffuseColor.rgb*=vec3(.7,.85,1.75); if(abs(L-3.)<.1) diffuseColor.rgb*=vec3(1.12,1.05,.8); } } diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.84,.94)*(.35+1.3*dot(diffuseColor.rgb,vec3(.4,.5,.1))),sn*(.35+.4*step(.45,vn(vWP.xz*3.+vWP.y*4.)))); }` : `
       vec3 em=vec3(0.); float wat=0.; vec3 pn=normalize(vWN); { int k=int(vK+.5); vec3 c=vColor.rgb; vec3 n=vWN; vec2 w=abs(n.x)>abs(n.z)?vec2(-vWP.z,vWP.y):vec2(vWP.x,vWP.y);
         if(uReal>.5&&(k<3||k==4||k==5||k==6||k==9||k==17||k==18)){ vec3 G=normalize(vWN); vec2 B=vec2(0.); float dep=vTop-vWP.y;
           if(k==0||k==5||(k==6)){ vec2 p=vWP.xz; vec4 q=cell(p); if(k==6){ float a=dot(p,vec2(1.))+vWN.x*3.; float len=.12+.55*vn(vec2(a*1.4,3.))*vn(vec2(a*3.1,3.))*1.5+.25*vn(vec2(a*19.,1.)); if(dep>len) discard; }
@@ -148,7 +162,7 @@ export function paint(o: PaintOpts = {}): THREE.MeshLambertMaterial {
       .replace('#include <opaque_fragment>', `
       { vec3 al=max(diffuseColor.rgb,.0005); vec3 li=reflectedLight.directDiffuse/al; float l=max(li.r,max(li.g,li.b));
         ${o.sprite ? 'float q=floor(l*3.6+.35)/3.6;' : 'float q=(floor(l*7.+.5)/7.);'} li*=l>.001?mix(q,l,uReal)/l:0.; if(uNight>.4) li=mix(li,reflectedLight.directDiffuse/al,.6);
-        float cs=cloudAt(vWP.xz); li*=cs; vec3 n=pn; vec3 amb=uAmbUp*max(n.y,0.)+uAmbL*max(n.z,0.)+uAmbR*max(n.x,0.)+(uAmbL+uAmbR)*.42*max(max(-n.y,-n.x),max(-n.z,0.)); 
+        ${LOOK.plain ? '' : 'li*=cloudAt(vWP.xz);'} vec3 n=pn; vec3 amb=uAmbUp*max(n.y,0.)+uAmbL*max(n.z,0.)+uAmbR*max(n.x,0.)+(uAmbL+uAmbR)*.42*max(max(-n.y,-n.x),max(-n.z,0.)); 
         outgoingLight=al*(amb/max(abs(n.x)+abs(n.y)+abs(n.z),1.)+li) ${o.sprite ? '' : '+em'}; }
       { float q=distance(vWP.xz,uSense.xy)-uSense.z; outgoingLight+=uSense.w*vec3(1.3,.55,.1)*exp(-abs(q)*2.4)*.7; float r=distance(vWP.xz,uWake.xy)-uWake.z; outgoingLight+=uWake.w*vec3(1.4,.7,.15)*exp(-abs(r)*1.3)*smoothstep(90.,40.,uWake.z); }
       outgoingLight=mix(outgoingLight,uMistC,smoothstep(1.,-13.,vWP.y)*.96);
@@ -157,7 +171,7 @@ export function paint(o: PaintOpts = {}): THREE.MeshLambertMaterial {
       .replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', '')
     sh.fragmentShader = style + sh.fragmentShader
   }
-  MATS.add(m); m.addEventListener('dispose', () => MATS.delete(m)); m.customProgramCacheKey = () => `paint${!!o.sprite}${!!o.skin}${U.uReal.value}`
+  MATS.add(m); m.addEventListener('dispose', () => MATS.delete(m)); m.customProgramCacheKey = () => `paint${!!o.sprite}${!!o.skin}${U.uReal.value}${LOOK.plain}`
   return m
 }
 

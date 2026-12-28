@@ -22,12 +22,12 @@ import { Voice } from './audio/Voice'
 import { Animal, Body } from './entities/Body'
 import { Input } from './Input'
 import { LocalLink, SocketLink, type Link } from './net/Link'
-import { glowMat, paint, restyle, U } from './render/paint'
+import { glowMat, LOOK, paint, restyle, U } from './render/paint'
 import { Post } from './render/Post'
 import { loadReal, type Real } from './render/real'
 import { atlas } from './render/sprites'
 import { Thumbs } from './render/Thumbs'
-import { get, persist, recall, say, set, toast, token, type Panel, type Quality } from './store'
+import { get, persist, recall, say, set, toast, token, type Panel, type Quality, type Style } from './store'
 import { Story } from './Story'
 import { City } from './world/City'
 import { Construct } from './world/Construct'
@@ -123,24 +123,38 @@ export class Game {
     const beat = () => new Promise((r) => setTimeout(r, 0)); frame(); await beat(); const T = [frame()]; await beat(); while (T.length < 5 && T[0] < 220) { T.push(frame()); await beat() } // La primera no cuenta: ahí se termina de compilar
     return Math.min(...T)
   }
-  /** Prepara los sombreadores en segundo plano, sin congelar la página. */
-  private async warm() { this.renderer.setRenderTarget(this.post.target); const p = this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(null); await Promise.race([Promise.all([p, this.post.warm(this.renderer)]), new Promise((r) => setTimeout(r, 45_000))]) }
+  /** Prepara los sombreadores en segundo plano, sin congelar la página. Dice si ha dado tiempo. */
+  private async warm(ms: number) {
+    this.renderer.setRenderTarget(this.post.target); const p = this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(null)
+    return Promise.race([Promise.all([p, this.post.warm(this.renderer)]).then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), ms))])
+  }
+  /** Colores lisos, sin sombras y a poca resolución. Se recuerda para la próxima vez. */
+  private async basic() { this.lite = true; this.setup('baja'); await this.setStyle('simple'); const n = { ...get().settings, quality: 'baja' as Quality, style: 'simple' as const }; set({ settings: n }); if (!this.card().soft) persist('settings', n) }
+  /** La tarjeta que usa el navegador; si dibuja con el procesador, no puede con el aspecto completo. */
+  private card() { const gl = this.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'), n = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; return { n, soft: /swiftshader|basic render|llvmpipe|softpipe|software/i.test(n) } }
   lite = false
   async init(seed = hashString('everwild')) {
-    const s = get().settings, q = new URLSearchParams(location.search), stuck = recall<{ n: number }>('arranque', { n: 0 }).n > 0, test = q.has('manual'); this.lite = q.has('ligero') || (stuck && !test)
+    const s = get().settings, q = new URLSearchParams(location.search), stuck = recall<{ n: number }>('arranque', { n: 0 }).n > 0, test = q.has('manual'), card = this.card()
+    this.lite = q.has('ligero') || (!test && (stuck || s.style === 'simple' || (card.soft && !s.picked)))
     persist('arranque', { n: 1 }); addEventListener('pagehide', () => { if (get().screen === 'loading' && performance.now() < 6000) persist('arranque', { n: 0 }) })
-    this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); persist('arranque', { n: 1 }); set({ busy: null, screen: 'loading', error: 'Este equipo se ha quedado sin memoria gráfica. Recarga la página y entrará en modo ligero.' }) })
-    const tick = (v: number) => { set({ load: v }); return new Promise((r) => setTimeout(r, 0)) }
-    const choose = !s.picked && s.quality !== 'ultra' && !this.lite && !test; await tick(0.1); this.setup(this.lite || choose ? 'baja' : s.quality); await tick(0.2); U.uMat.value = blank(); U.uNor.value = blank(); await this.setStyle(s.style !== 'pixel' && !this.lite); await tick(0.3); this.openView(seed); await tick(0.8)
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); persist('arranque', { n: 1 }); set({ busy: null, screen: 'loading', error: 'Este equipo se ha quedado sin memoria gráfica. Recarga la página y entrará en modo básico.' }) })
+    // Se espera a que el paso se vea en pantalla antes de empezarlo: si algo se atasca, se sabe dónde
+    const tick = (v: number, step: string) => { set({ load: v, step }); return new Promise<void>((r) => { const go = () => setTimeout(r, 0); if (document.hidden) go(); else { requestAnimationFrame(go); setTimeout(r, 200) } }) }
+    set({ gpu: card.n.replace(/^ANGLE \(|\)$/g, '') })
+    const choose = !s.picked && s.quality !== 'ultra' && !this.lite && !test, L = this.lite ? ' · básico' : ''; await tick(0.1, `1 de 7 · Lienzo${L}`); this.setup(this.lite || choose ? 'baja' : s.quality); U.uMat.value = blank(); U.uNor.value = blank()
+    await tick(0.2, `2 de 7 · Texturas${L}`); if (this.lite) await this.basic(); else await this.setStyle(s.style ?? 'real')
+    await tick(0.3, `3 de 7 · Terreno${L}`); this.openView(seed); await tick(0.7, `4 de 7 · Vecinos${L}`)
     this.body = new Body(get().look, true); this.scene.add(this.body.root)
     for (const v of VECINOS) { const b = new Body(VECINO_LOOK[v.id]); b.root.position.set(v.x, this.view.terrain.height(v.x, v.z), v.z); this.scene.add(b.root); this.folk.set(v.id, { body: b, yaw: v.yaw, base: v.yaw, said: -1 }) }
     if (!test) {
-      await tick(0.85); this.step(0.016); await this.warm(); await tick(0.95); const ms = choose ? await this.measure() : 0
-      if (choose) { if (ms > 70) { this.lite = true; await this.setStyle(false); await this.warm() } else { const best: Quality = ms < 6 && !get().touch ? 'alta' : ms < 15 ? 'media' : 'baja'; if (best !== 'baja') this.setup(best); set({ settings: { ...get().settings, quality: best } }) } }
-      if (this.lite) { this.renderer.shadowMap.enabled = false; restyle(); set({ settings: { ...get().settings, quality: 'baja', style: 'pixel' } }) }
+      await tick(0.8, `5 de 7 · Ciudad${L}`); this.step(0.016); await tick(0.85, `6 de 7 · Luces y sombras${L}`); const ok = await this.warm(this.lite ? 45_000 : 14_000)
+      if (!ok && !this.lite) { await tick(0.88, '6 de 7 · Luces y sombras · básico'); await this.basic(); await this.warm(45_000) }
+      await tick(0.95, `7 de 7 · Primera imagen${this.lite ? ' · básico' : ''}`)
+      if (choose && !this.lite) { const ms = await this.measure(); if (ms > 70) { await this.basic(); await this.warm(45_000) } else { const best: Quality = ms < 6 && !get().touch ? 'alta' : ms < 15 ? 'media' : 'baja'; if (best !== 'baja') this.setup(best); set({ settings: { ...get().settings, quality: best } }) } }
       setTimeout(() => persist('arranque', { n: 0 }), 4000)
     }
-    await tick(1); set({ screen: 'title' }); if (this.lite) toast({ kind: 'note', text: 'Modo ligero: gráficos sencillos para que vaya fluido. Se cambia en Ajustes.' }, 6000)
+    await tick(1, 'Listo'); set({ screen: 'title' })
+    if (this.lite) toast({ kind: 'note', text: card.soft ? 'Tu navegador no está usando la tarjeta gráfica. Actívala en Ajustes de Chrome → Sistema → «Usar aceleración por gráficos» y reinícialo: se verá mucho mejor.' : 'Gráficos básicos para que vaya fluido. Se cambia en Ajustes.' }, card.soft ? 16000 : 6000)
   }
   private setup(q: Quality) { this.quality = q; const s = this.sun.shadow; s.mapSize.set(GRAIN[q].shadow, GRAIN[q].shadow); s.map?.dispose(); s.map = null; this.coarse = 0; this.resize() }
   private openView(seed: number) {
@@ -153,9 +167,10 @@ export class Game {
   // ───────── Aspecto ─────────
   private photos: Real | null = null; private real = false
   /** Realista o píxel. Las texturas se descargan la primera vez; si fallan, se queda el píxel. */
-  async setStyle(real: boolean) {
+  async setStyle(style: Style) {
+    let real = style === 'real'; LOOK.plain = style === 'simple'; this.lite = LOOK.plain; this.renderer.shadowMap.enabled = !LOOK.plain
     if (real && !this.photos) try { this.photos = await loadReal() } catch { real = false }
-    this.real = real; document.documentElement.dataset.look = real ? 'real' : 'pixel'; U.uReal.value = real ? 1 : 0; this.post.style(real); restyle(); if (real && this.lite) { this.lite = false; this.renderer.shadowMap.enabled = true } if (this.photos) { U.uMat.value = this.photos.color; U.uNor.value = this.photos.relief }
+    this.real = real; document.documentElement.dataset.look = real ? 'real' : 'pixel'; U.uReal.value = real ? 1 : 0; this.post.style(real); restyle(); if (this.photos) { U.uMat.value = this.photos.color; U.uNor.value = this.photos.relief }
     this.renderer.shadowMap.type = real ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; this.renderer.domElement.style.imageRendering = real ? 'auto' : 'pixelated'
     if (this.view) { this.view.city.setReal(real, real ? this.photos!.plants : this.tex); this.last.set(1e6, 0, 0); this.view.dirty = true; this.thumbs.clear() } this.resize()
   }
@@ -363,7 +378,7 @@ private talk(id: string) {
   /** Si el equipo no llega, engorda el píxel antes que perder fluidez. */
   private adapt(dt: number) { if (!get().settings.auto || document.hidden) return; this.slow = lerp(this.slow || dt, dt, 0.04); const bad = this.slow > 1 / 16; if ((this.hudT += dt) < (bad ? 1.2 : 3)) return; this.hudT = 0; if (this.slow <= 1 / 38) return
     // Primero se afinan las sombras; el píxel solo engorda si hace falta
-    const s = this.sun.shadow; if (s.mapSize.x > 1024) { s.mapSize.set(1024, 1024); s.map?.dispose(); s.map = null } else if (this.coarse < (this.real ? 4 : 2)) { this.coarse = Math.min(4, this.coarse + (bad ? 2 : 1)); this.resize() } else if (bad && this.real) { void this.setStyle(false); toast({ kind: 'note', text: 'He puesto gráficos más sencillos para que vaya fluido. Se cambia en Ajustes.' }, 6000) } }
+    const s = this.sun.shadow; if (s.mapSize.x > 1024) { s.mapSize.set(1024, 1024); s.map?.dispose(); s.map = null } else if (this.coarse < (this.real ? 4 : 2)) { this.coarse = Math.min(4, this.coarse + (bad ? 2 : 1)); this.resize() } else if (bad && this.real) { void this.setStyle('pixel'); toast({ kind: 'note', text: 'He puesto gráficos más sencillos para que vaya fluido. Se cambia en Ajustes.' }, 6000) } }
 
   step(dt: number) {
     this.clock += dt; this.srvClock += dt; U.uTime.value += dt; U.uWind.value = 0.45 + 0.35 * Math.sin(this.clock * 0.23)

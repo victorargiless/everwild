@@ -1,6 +1,12 @@
 # Progreso · versión 0.8.2
 
 
+## 0.12.2 — Modo básico
+
+- Tercer aspecto, «Básicos»: colores lisos, sin sombras. Entra solo si el navegador dibuja sin tarjeta gráfica, si una carga anterior no terminó o si preparar los gráficos pasa de 14 s.
+- La carga enseña en qué paso va y qué gráfica usa el navegador.
+- Sin confirmar: la causa exacta del atasco en el equipo donde se colgaba.
+
 ## 0.12.1 · Arranque en equipos modestos
 - La calidad se elige midiendo el equipo al abrir (hasta que la persona elija una). Modo ligero automático si va muy lento, si la carga anterior no terminó o con `?ligero`.
 - Los sombreadores se compilan en segundo plano y cada aspecto compila solo lo suyo. La lámina de plantas ya no congela la página.

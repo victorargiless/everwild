@@ -8,12 +8,15 @@ import type { Volumes } from './audio/Sound'
 
 export type Quality = 'baja' | 'media' | 'alta' | 'ultra'
 export type Guide = 'completa' | 'discreta' | 'ninguna'
-export interface Settings { quality: Quality; /** La ha elegido la persona, no el juego. */ picked?: boolean; auto: boolean; vol: Volumes; voice?: boolean; style?: 'real' | 'pixel'; guide: Guide }
+export type Style = 'real' | 'pixel' | 'simple'
+export interface Settings { quality: Quality; /** La ha elegido la persona, no el juego. */ picked?: boolean; auto: boolean; vol: Volumes; voice?: boolean; style?: Style; guide: Guide }
 export interface Toast { id: number; kind: 'got' | 'note' | 'place' | 'done' | 'level'; text: string; sub?: string; item?: ItemId }
 export type Panel = 'cuaderno' | null | 'pausa' | 'mochila' | 'fabricar' | 'construir' | 'historia' | 'mapa' | 'foto' | 'carta' | 'chat'
 export interface Ui {
   screen: 'loading' | 'title' | 'game'
   load: number
+  /** En qué paso va la carga y con qué gráfica: si algo se atasca, se lee en pantalla. */
+  step: string; gpu: string
   panel: Panel
   prompt: { key: string; text: string } | null
   inv: Stack[]; toasts: Toast[]; chat: { id: number; from: string; text: string; at: number }[]
@@ -39,7 +42,7 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem('
 
 const touch = matchMedia('(pointer: coarse)').matches
 let state: Ui = {
-  screen: 'loading', load: 0, panel: null, prompt: null, inv: [], toasts: [], chat: [], mates: [], world: null, lost: false, busy: null, error: null, locked: false, touch, hud: true, cine: null, sub: null, plan: null, build: null, food: 1, clean: 1, rest: 1, xp: 0, st: NONE, seen: [], fade: false,
+  screen: 'loading', load: 0, step: 'Abriendo', gpu: '', panel: null, prompt: null, inv: [], toasts: [], chat: [], mates: [], world: null, lost: false, busy: null, error: null, locked: false, touch, hud: true, cine: null, sub: null, plan: null, build: null, food: 1, clean: 1, rest: 1, xp: 0, st: NONE, seen: [], fade: false,
   day: 1, hour: 8, breath: 1, look: read('look', DEFAULT_LOOK), name: read('name', ''),
   settings: read('settings', { quality: touch ? 'media' : 'alta', auto: true, vol: { music: 0.6, effects: 0.8, ambient: 0.8 }, guide: 'completa' }),
 }

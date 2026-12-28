@@ -231,3 +231,5 @@ body{font-variant-numeric:lining-nums}
 /* Un toque en el papel y se lee entero; el botón queda siempre a mano */
 .letter.done .lpaper,.letter.done .ltext p{animation:none}.letter .go{position:sticky;bottom:max(12px,env(safe-area-inset-bottom));z-index:2;flex:none}
 .load .wait{margin-top:1.2rem;color:var(--dim);max-width:22rem;text-align:center;line-height:1.5}.load .wait a{color:var(--amber);display:inline-block;padding:.6rem}
+
+.load .step { margin: 14px 24px 0; font-size: 13px; line-height: 1.5; opacity: .55; text-align: center; overflow-wrap: anywhere }

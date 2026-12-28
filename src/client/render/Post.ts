@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { U } from './paint'
+import { LOOK, U } from './paint'
 
 /** Un píxel del juego son varios de la pantalla. Aquí se dibujan el cielo, los contornos y el color final. */
 export class Post {
@@ -14,6 +14,12 @@ export class Post {
   private bloom = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: this.g, vertexShader: 'out vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'precision highp float; in vec2 v; out vec4 o; uniform sampler2D tS; uniform vec2 d; uniform float cut; void main(){ if(cut>.5){ vec3 c=vec3(0.); for(int i=0;i<4;i++){ vec3 q=min(texture(tS,v+vec2(i<2?-1.:1.,i%2==0?-1.:1.)*d).rgb,vec3(4.)); float l=max(q.r,max(q.g,q.b)); c+=q*smoothstep(cut,cut*1.75,l); } o=vec4(c*.25,1.); return; } vec3 c=texture(tS,v).rgb*.2; for(int i=1;i<5;i++){ float w=.18-.032*float(i); vec2 q=d*(float(i)*1.6); c+=(texture(tS,v+q).rgb+texture(tS,v-q).rgb)*w; } o=vec4(c,1.); }' })
   readonly u = { tB: { value: null as THREE.Texture | null }, tC: { value: null as THREE.Texture | null }, tN: { value: null as THREE.Texture | null }, tD: { value: null as THREE.Texture | null }, px: { value: new THREE.Vector2() }, pan: { value: new THREE.Vector2() }, span: { value: 100 }, unit: { value: 24 }, bg: { value: 1 }, ...U }
 
+  /** Color final del modo básico: cielo liso, contorno y nada más. */
+  private flat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: 'out vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `precision highp float; in vec2 v; out vec4 o; uniform sampler2D tC; uniform highp sampler2D tD; uniform vec2 px; uniform float bg,span,unit,uNight,uCave;
+      void main(){ float d=texture(tD,v).r*span, a=max(max(texture(tD,v-vec2(px.x,0.)).r,texture(tD,v+vec2(px.x,0.)).r),max(texture(tD,v+vec2(0.,px.y)).r,texture(tD,v-vec2(0.,px.y)).r))*span; vec3 c=texture(tC,v).rgb;
+        if(d>span*.999){ if(bg<.5){ o=vec4(0.); return; } c=mix(mix(vec3(.62,.82,.9),vec3(.12,.42,.72),v.y),mix(vec3(.05,.06,.18),vec3(.01,.015,.06),v.y),uNight); if(uCave>.5) c=vec3(.004,.0035,.008); }
+        else { float e=5.7/unit; c*=1.-.45*smoothstep(e+.12,e+.3,a-d); float l=dot(c,vec3(.25,.6,.15)); c=mix(c,l*vec3(.62,.85,1.75),uNight*.4*smoothstep(.22,.03,l)); }
+        c=c/(1.+max(0.,max(c.r,max(c.g,c.b))-.85)*.55); o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.); }` })
   constructor() {
     this.q.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { uReal: '1.' }, depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: 'out vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
       fragmentShader: /* glsl */ `precision highp float; in vec2 v; out vec4 o; uniform sampler2D tC,tN,tB; uniform highp sampler2D tD; uniform vec2 px,pan; uniform float bg,span,unit,uNight,uTime,uCave; uniform vec4 uSense; uniform vec3 uMistC,uSunCol;
@@ -65,8 +71,9 @@ export class Post {
   }
   style(real: boolean) { const m = this.q.material as THREE.ShaderMaterial; m.defines.uReal = real ? '1.' : '0.'; m.needsUpdate = true }
   /** Prepara sus sombreadores sin parar la página. */
-  async warm(r: THREE.WebGLRenderer) { const full = this.q.material; r.setRenderTarget(null); await r.compileAsync(this.q, this.cam); this.q.material = this.bloom; r.setRenderTarget(this.small); const p = r.compileAsync(this.q, this.cam); this.q.material = full; r.setRenderTarget(null); await p }
+  async warm(r: THREE.WebGLRenderer) { const full = this.q.material; if (LOOK.plain) { this.q.material = this.flat; r.setRenderTarget(null); const p = r.compileAsync(this.q, this.cam); this.q.material = full; await p; return } r.setRenderTarget(null); await r.compileAsync(this.q, this.cam); this.q.material = this.bloom; r.setRenderTarget(this.small); const p = r.compileAsync(this.q, this.cam); this.q.material = full; r.setRenderTarget(null); await p }
   render(r: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null = null) {
+    if (LOOK.plain) { const m = this.q.material; this.q.material = this.flat; r.setRenderTarget(to); r.render(this.q, this.cam); this.q.material = m; return }
     const full = this.q.material, g = this.g, w = this.small.width, h = this.small.height; this.q.material = this.bloom
     g.cut.value = 1.35 - 0.7 * Math.max(U.uNight.value, U.uCave.value); g.tS.value = this.target.textures[0]; g.d.value.set(this.u.px.value.x, this.u.px.value.y); r.setRenderTarget(this.small); r.render(this.q, this.cam)
     g.cut.value = 0; for (let i = 0; i < 2; i++) { g.tS.value = this.small.texture; g.d.value.set((1 + i) / w, 0); r.setRenderTarget(this.small2); r.render(this.q, this.cam); g.tS.value = this.small2.texture; g.d.value.set(0, (1 + i) / h); r.setRenderTarget(this.small); r.render(this.q, this.cam) }
