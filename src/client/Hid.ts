@@ -27,16 +27,16 @@ export class Direct {
   }
   private async pick(L: Dev[]): Promise<boolean> { for (const d of L) if (await this.use(d)) return true; return false }
   private async use(d: Dev): Promise<boolean> {
-    // La propia ficha del mando dice dónde va cada botón y cada palanca
+    // La propia ficha del mando dice dónde va cada botón y cada palanca. Algunas ponen 255 con un signo de más, o repiten ejes: vale el primero
     const F = new Map<number, Field[]>(), walk = (c: Coll) => { for (const r of c.inputReports ?? []) { let bit = 0; const L: Field[] = F.get(r.reportId ?? 0) ?? []; if (L.length) continue
-      for (const i of r.items ?? []) { const n = i.reportCount ?? 0, size = i.reportSize ?? 0; if (!i.isConstant && !i.isArray) for (let k = 0; k < n; k++) { const use = i.isRange ? (i.usageMinimum ?? 0) + k : i.usages?.[Math.min(k, i.usages.length - 1)] ?? 0; L.push({ bit: bit + k * size, size, use, min: i.logicalMinimum ?? 0, max: i.logicalMaximum ?? 1 }) } bit += n * size }
+      for (const i of r.items ?? []) { const n = i.reportCount ?? 0, size = i.reportSize ?? 0; if (!i.isConstant && !i.isArray) for (let k = 0; k < n; k++) { const lo = i.logicalMinimum ?? 0, hi = i.logicalMaximum ?? 1, use = i.isRange ? (i.usageMinimum ?? 0) + k : i.usages?.[Math.min(k, i.usages.length - 1)] ?? 0; if (use >>> 16 === 1 && L.some((f) => f.use === use)) continue; L.push({ bit: bit + k * size, size, use, min: hi > lo ? lo : 0, max: hi > lo ? hi : 2 ** size - 1 }) } bit += n * size }
       F.set(r.reportId ?? 0, L) } c.children?.forEach(walk) }
     d.collections.forEach(walk); const good = [...F].filter(([, L]) => L.some((f) => f.use >>> 16 === 9) && L.some((f) => f.use === 0x10030)); if (!good.length) return false
     try { if (!d.opened) await d.open() } catch { return false }
     const pad = { id: `${d.productName || 'Mando'} (directo ${d.vendorId.toString(16)}:${d.productId.toString(16)})`, index: 99, connected: true, mapping: '' as GamepadMappingType, timestamp: 0, axes: [0, 0, 0, -1, -1, 0, 0, 0, 0, 3.29], buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })) }
     const map = new Map(good); d.addEventListener('inputreport', (ev) => {
       const e = ev as Event & { reportId: number; data: DataView }, L = map.get(e.reportId); if (!L) return; pad.timestamp = performance.now()
-      for (const f of L) { let v = bits(e.data, f.bit, f.size); if (f.min < 0 && v >= 2 ** (f.size - 1)) v -= 2 ** f.size; const page = f.use >>> 16, u = f.use & 0xffff
+      for (const f of L) { if (f.bit + f.size > e.data.byteLength * 8) continue; let v = bits(e.data, f.bit, f.size); if (f.min < 0 && v >= 2 ** (f.size - 1)) v -= 2 ** f.size; const page = f.use >>> 16, u = f.use & 0xffff
         if (page === 9 && u >= 1 && u <= 18) { const b = pad.buttons[u - 1]; b.pressed = b.touched = v > 0; b.value = v ? 1 : 0 }
         else if (page === 1 && u >= 0x30 && u <= 0x35) pad.axes[u - 0x30] = ((v - f.min) / Math.max(1, f.max - f.min)) * 2 - 1
         else if (page === 1 && u === 0x39) pad.axes[9] = v < f.min || v > f.max ? 3.29 : ((v - f.min) / Math.max(1, f.max - f.min)) * 2 - 1 }

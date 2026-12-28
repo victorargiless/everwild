@@ -1,6 +1,11 @@
 # Progreso · versión 0.8.2
 
 
+## 0.14.4 — Mando: ejes y botones clavados
+
+- Un eje, la cruceta o un botón que llega fijo en un valor ya no cuenta hasta que se mueve de verdad; el centro de las palancas se ajusta solo. Con el Raiju leído directamente, el personaje y los menús se iban hacia abajo.
+- Ajustes enseña también hacia dónde se leen las palancas.
+
 ## 0.14.3 — Mando leído directamente
 
 - Ajustes → «Buscar mi mando» lee el mando por USB o Bluetooth sin pasar por el sistema de mandos de Chrome (src/client/Hid.ts). El permiso se recuerda. Solo Chrome y Edge.

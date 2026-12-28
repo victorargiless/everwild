@@ -161,7 +161,7 @@ function PadBox({ game, map, save }: P & { map: Record<string, PadMap>; save: (m
   useEffect(() => { let raf = 0, last = ''; const f = () => {
     raf = requestAnimationFrame(f); const p = G.now(), names = PAD_KEY[get().settings.buttons ?? 'ps'] as Record<string, string>, more: Record<string, string> = { up: '▲', down: '▼', left: '◀', right: '▶', l3: 'L3', r3: 'R3' }
     if (step.current >= 0) { const [k] = LEARN[step.current], src = G.heard(typeof k === 'number'); if (src) { if (typeof k !== 'number') draft.current.keys[k as Name] = src; else if ('a' in src) draft.current.axes[k] = [src.a, Math.sign(src.v - src.r)]; go(step.current + 1) } }
-    const on = p ? [...G.read(p).on].map((n) => names[n] ?? more[n]).join(' ') : '', key = p ? p.id + on : ''; if (key !== last) { last = key; setSee(p ? { id: p.id.replace(/\s*\(.*/, '') || 'Mando', on } : null) }
+    const q = p && G.read(p), way = ([x, y]: [number, number]) => (Math.hypot(x, y) < 0.3 ? '' : Math.abs(x) > Math.abs(y) ? (x > 0 ? '▶' : '◀') : y > 0 ? '▼' : '▲'), on = q ? [...[...q.on].map((n) => names[n] ?? more[n]), way(q.l) && `palanca izquierda ${way(q.l)}`, way(q.r) && `palanca derecha ${way(q.r)}`].filter(Boolean).join(', ') : '', key = p ? p.id + on : ''; if (key !== last) { last = key; setSee(p ? { id: p.id.replace(/\s*\(.*/, '') || 'Mando', on } : null) }
   }; raf = requestAnimationFrame(f); return () => { cancelAnimationFrame(raf); G.listen(false) } }, [])
   const id = G.now()?.id
   return <div className="padbox">{at >= 0

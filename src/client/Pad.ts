@@ -20,7 +20,7 @@ export const PAD_KEY: Record<'xbox' | 'ps', Record<'a' | 'b' | 'x' | 'y' | 'lb' 
   xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', start: '≡', back: '⧉' },
   ps: { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', start: 'Options', back: 'Create' },
 }
-const TABS: Panel[] = ['mochila', 'fabricar', 'construir', 'historia'], DEAD = 0.2
+const TABS: Panel[] = ['mochila', 'fabricar', 'construir', 'historia'], DEAD = 0.22
 const dead = (x: number, y: number): [number, number] => { const l = Math.hypot(x, y); if (l < DEAD) return [0, 0]; const k = Math.min(1, (l - DEAD) / (0.95 - DEAD)) / l; return [x * k, y * k] }
 
 /** Mando: se mira en cada fotograma. En el juego manda sobre el personaje; en los menús, mueve la selección. */
@@ -40,17 +40,30 @@ export class Pad {
     let L: Gamepad[] = []; try { L = [...navigator.getGamepads()].filter((p): p is Gamepad => !!p?.connected) } catch { /* este navegador no deja */ } if (this.direct.pad) L.push(this.direct.pad)
     const hot = L.find((p) => p.buttons.some((b) => b.pressed)); if (hot) this.at = hot.index; return L.find((p) => p.index === this.at) ?? L.find((p) => p.mapping === 'standard') ?? L[0] ?? null
   }
+  // ───────── De qué fiarse ─────────
+  /** Lo que se sabe de cada mando: valores vistos en cada eje, su centro, la cruceta en reposo y los botones que llegaron ya apretados. */
+  private known = new Map<string, { vals: Set<number>[]; mid: number[]; last: number[]; since: number[]; hat: number | null; jam: Set<number>; fresh: boolean }>()
+  private learn(p: Gamepad) {
+    const key = `${p.index}:${p.id}`; let k = this.known.get(key); if (!k) this.known.set(key, (k = { vals: [], mid: [], last: [], since: [], hat: null, jam: new Set(), fresh: true })); const K = k, t = performance.now()
+    if (!p.timestamp) return K
+    if (K.fresh) { K.fresh = false; p.buttons.forEach((b, i) => { if (b.pressed) K.jam.add(i) }) }
+    for (const i of K.jam) if (!p.buttons[i]?.pressed) K.jam.delete(i)
+    p.axes.forEach((v, i) => { (K.vals[i] ??= new Set()).size < 8 && K.vals[i].add(Math.round(v * 40)); if (Math.abs(v - (K.last[i] ?? 9)) > 0.025) { K.last[i] = v; K.since[i] = t } else if (t - K.since[i] > 600 && Math.abs(v) < 0.4) K.mid[i] = v })
+    const h = p.axes[9]; if (h !== undefined && K.hat === null && h !== 0) K.hat = h; return K
+  }
   /** Traduce lo que manda el mando a nuestros botones, sea cual sea su orden. */
   read(p: Gamepad): { on: Set<Name>; l: [number, number]; r: [number, number] } {
-    const on = new Set<Name>(), ax = (i: number) => p.axes[i] ?? 0, down = (i: number) => { const q = p.buttons[i]; return !!q && (q.pressed || q.value > 0.45) }, own = get().settings.padMap?.[p.id]
+    const K = this.learn(p), on = new Set<Name>(), ax = (i: number) => p.axes[i] ?? 0, down = (i: number) => { const q = p.buttons[i]; return !!q && !K.jam.has(i) && (q.pressed || q.value > 0.45) }
+    // Una palanca de verdad pasa por muchos valores. Un eje clavado en un extremo, no: ese no cuenta
+    const st = (i: number, sure = false) => { const v = ax(i), m = K.mid[i] ?? 0; return !sure && (K.vals[i]?.size ?? 0) < 4 ? 0 : Math.max(-1, Math.min(1, (v - m) / (1 - Math.abs(m)))) }, own = get().settings.padMap?.[p.id]
     if (own) {
       for (const [n, q] of Object.entries(own.keys) as [Name, Src][]) if ('b' in q ? down(q.b) : Math.abs(q.r) > 1.05 ? Math.abs(ax(q.a) - q.v) < 0.3 : (ax(q.a) - q.r) / (q.v - q.r) > 0.4) on.add(n)
-      const A = own.axes.map((q) => (q ? ax(q[0]) * q[1] : 0)); return { on, l: dead(A[0] ?? 0, A[1] ?? 0), r: dead(A[2] ?? 0, A[3] ?? 0) }
+      const A = own.axes.map((q) => (q ? st(q[0], true) * q[1] : 0)); return { on, l: dead(A[0] ?? 0, A[1] ?? 0), r: dead(A[2] ?? 0, A[3] ?? 0) }
     }
-    if (p.mapping === 'standard') { for (const [n, i] of Object.entries(B) as [Name, number][]) if (down(i)) on.add(n); return { on, l: dead(ax(0), ax(1)), r: dead(ax(2), ax(3)) } }
+    if (p.mapping === 'standard') { for (const [n, i] of Object.entries(B) as [Name, number][]) if (down(i)) on.add(n); return { on, l: dead(st(0), st(1)), r: dead(st(2), st(3)) } }
     for (const [n, i] of Object.entries(RAW) as [Name, number][]) if (down(i)) on.add(n)
-    if (p.axes.length > 9) { const h = HAT.find(([v]) => Math.abs(ax(9) - v) < 0.06); h?.[1].forEach((n) => on.add(n)) } else ([['up', 14], ['down', 15], ['left', 16], ['right', 17]] as [Name, number][]).forEach(([n, i]) => { if (down(i)) on.add(n) })
-    return { on, l: dead(ax(0), ax(1)), r: p.axes.length > 5 ? dead(ax(2), ax(5)) : dead(ax(2), ax(3)) }
+    if (p.axes.length > 9) { const h = Math.abs(ax(9) - (K.hat ?? 9)) < 0.06 ? null : HAT.find(([v]) => Math.abs(ax(9) - v) < 0.06); h?.[1].forEach((n) => on.add(n)) } else ([['up', 14], ['down', 15], ['left', 16], ['right', 17]] as [Name, number][]).forEach(([n, i]) => { if (down(i)) on.add(n) })
+    return { on, l: dead(st(0), st(1)), r: p.axes.length > 5 ? dead(st(2), st(5)) : dead(st(2), st(3)) }
   }
 
   // ───────── Configurar a mano ─────────
