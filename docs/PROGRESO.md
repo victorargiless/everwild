@@ -3,7 +3,7 @@
 
 ## 0.12.5 — Logo e icono
 
-- Logo propio en píxeles (tools/icono.py): una casa en silueta delante de la luz de la Brasa, a dos colores. Icono de pestaña, de móvil y de aplicación, con su manifiesto.
+- Logo propio en píxeles (tools/icono.py): la Brasa en forma de llama con una casa dentro, a dos colores. Icono de pestaña, de móvil y de aplicación, con su manifiesto.
 
 ## 0.12.4 — Tejado a medida
 
