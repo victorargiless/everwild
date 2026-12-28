@@ -153,7 +153,8 @@ function LookPage({ game, back }: P & { back: () => void }) {
 }
 /** Dice si se ve el mando y qué se está pulsando. Desde aquí se configura botón a botón. */
 function PadBox({ game, map, save }: P & { map: Record<string, PadMap>; save: (m: Record<string, PadMap>) => void }) {
-  const [see, setSee] = useState<{ id: string; on: string } | null>(null), [at, setAt] = useState(-1), draft = useRef<PadMap>({ keys: {}, axes: [] }), step = useRef(-1), G = game.pad
+  const [see, setSee] = useState<{ id: string; on: string } | null>(null), [at, setAt] = useState(-1), draft = useRef<PadMap>({ keys: {}, axes: [] }), step = useRef(-1), G = game.pad, [said, say] = useState('')
+  const seek = <button type="button" onClick={() => { say('Elige tu mando en la lista que ha abierto el navegador.'); void G.direct.ask().then(say) }}>{see ? 'No responde, conectarlo directamente' : 'Buscar mi mando'}</button>
   const go = (n: number) => {
     if (n >= LEARN.length) { const id = G.now()?.id; if (id) save({ ...map, [id]: draft.current }); n = -1 } if (n < 0) G.listen(false); step.current = n; setAt(n)
   }
@@ -165,8 +166,8 @@ function PadBox({ game, map, save }: P & { map: Record<string, PadMap>; save: (m
   const id = G.now()?.id
   return <div className="padbox">{at >= 0
     ? <><p>{at + 1} de {LEARN.length}. {typeof LEARN[at][0] === 'number' ? 'Mueve: ' : 'Pulsa: '}<b>{LEARN[at][1]}</b></p><div className="row"><button type="button" onClick={() => go(at + 1)}>No lo tiene</button><button type="button" onClick={() => go(-1)}>Cancelar</button></div></>
-    : see ? <><p>Mando detectado: <b>{see.id}</b>. {see.on ? <>Pulsas {see.on}</> : 'Pulsa algo para probarlo.'}</p><div className="row"><button type="button" onClick={() => { draft.current = { keys: {}, axes: [] }; G.listen(true); go(0) }}>Configurar botones</button>{id && map[id] && <button type="button" onClick={() => { const { [id]: _, ...m } = map; save(m) }}>Volver a los de fábrica</button>}</div></>
-      : <p>No veo ningún mando. Conéctalo y pulsa un botón con esta página abierta.</p>}</div>
+    : see ? <><p>Mando detectado: <b>{see.id}</b>. {see.on ? <>Pulsas {see.on}</> : 'Pulsa algo para probarlo.'}</p><div className="row"><button type="button" onClick={() => { draft.current = { keys: {}, axes: [] }; G.listen(true); go(0) }}>Configurar botones</button>{id && map[id] && <button type="button" onClick={() => { const { [id]: _, ...m } = map; save(m) }}>Volver a los de fábrica</button>}{seek}</div>{said && <p role="status">{said}</p>}</>
+      : <><p>No veo ningún mando. Conéctalo y pulsa un botón con esta página abierta.</p><div className="row">{seek}</div>{said && <p role="status">{said}</p>}</>}</div>
 }
 function SettingsForm({ game }: P) {
   const s = useUi((u) => u.settings)

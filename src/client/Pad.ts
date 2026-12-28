@@ -1,4 +1,5 @@
 import type { Game } from './Game'
+import { Direct } from './Hid'
 import { get, set, type Panel } from './store'
 
 /** Botones de la disposición estándar, que comparten los mandos de Xbox, PlayStation y casi todos los demás. */
@@ -33,10 +34,10 @@ export class Pad {
   private get kind(): PadKind { return get().settings.buttons ?? 'ps' }
   /** Un toque de vibración, si el mando sabe. */
   buzz(force: number, ms: number) { if (!get().pad) return; const p = this.now() as (Gamepad & { vibrationActuator?: { playEffect(t: string, o: object): Promise<unknown> } }) | null; p?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: force * 0.6 }).catch(() => {}) }
-  private at = -1
+  private at = -1; readonly direct = new Direct()
   /** El mando que se está tocando; si no se toca ninguno, el último. */
   now(): Gamepad | null {
-    let L: Gamepad[] = []; try { L = [...navigator.getGamepads()].filter((p): p is Gamepad => !!p?.connected) } catch { /* este navegador no deja */ }
+    let L: Gamepad[] = []; try { L = [...navigator.getGamepads()].filter((p): p is Gamepad => !!p?.connected) } catch { /* este navegador no deja */ } if (this.direct.pad) L.push(this.direct.pad)
     const hot = L.find((p) => p.buttons.some((b) => b.pressed)); if (hot) this.at = hot.index; return L.find((p) => p.index === this.at) ?? L.find((p) => p.mapping === 'standard') ?? L[0] ?? null
   }
   /** Traduce lo que manda el mando a nuestros botones, sea cual sea su orden. */

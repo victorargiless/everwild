@@ -1,6 +1,12 @@
 # Progreso · versión 0.8.2
 
 
+## 0.14.3 — Mando leído directamente
+
+- Ajustes → «Buscar mi mando» lee el mando por USB o Bluetooth sin pasar por el sistema de mandos de Chrome (src/client/Hid.ts). El permiso se recuerda. Solo Chrome y Edge.
+- Si falta un archivo al abrir justo durante una subida, la página se recarga sola.
+- Probado con mandos simulados; falta confirmarlo con el Raiju.
+
 ## 0.14.1 — Mandos que no llegan en el orden estándar
 
 - Los de PlayStation sin controlador (p. ej. Razer Raiju) se leen en su orden de fábrica.

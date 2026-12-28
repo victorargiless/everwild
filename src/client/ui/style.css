@@ -242,4 +242,4 @@ body{font-variant-numeric:lining-nums}
 /* Con mando, lo elegido se ve siempre */
 [data-pad] #ui :focus{outline:3px solid var(--amber);outline-offset:3px;border-radius:2px}[data-pad] .menu button:focus{color:var(--amber)}[data-pad] body{cursor:none}
 
-.padbox{border-left:3px solid var(--amber);padding:.1rem 0 .1rem .8rem;margin:.2rem 0 1.1rem;pointer-events:auto}.padbox p{margin:0 0 .3rem}.padbox .row{display:flex;gap:1.1rem;margin:0}.padbox .row button{color:var(--amber);min-height:36px;padding:0}
+.padbox{border-left:3px solid var(--amber);padding:.1rem 0 .1rem .8rem;margin:.2rem 0 1.1rem;pointer-events:auto}.padbox p{margin:0 0 .3rem}.padbox .row{display:flex;flex-wrap:wrap;gap:0 1.1rem;margin:0}.padbox .row button{color:var(--amber);min-height:36px;padding:0}
