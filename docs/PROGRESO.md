@@ -1,6 +1,11 @@
 # Progreso · versión 0.8.2
 
 
+## 0.14.0 — Mando
+
+- Se juega entero con mando: andar, correr, usar, construir, girar la cámara, menús y foto (src/client/Pad.ts). Al usarlo, los avisos cambian a sus botones; por defecto los de PlayStation, y en Ajustes los de Xbox.
+- Probado con un mando simulado, no con uno de verdad. Escribir nombres y mover el mapa sigue siendo con teclado y ratón.
+
 ## 0.13.0 — Cámara que gira y cuadrícula al construir
 
 - Z y V giran la cámara a cuartos de vuelta en cualquier momento (en el móvil, un botón). La hierba y las hojas giran con ella; en el prólogo y las escenas se vuelve a la vista de siempre.

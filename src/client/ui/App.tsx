@@ -11,6 +11,7 @@ import { EYES, PANTS, CLOAKS, HAIRS, SKINS, TUNICS } from '../entities/Body'
 import type { Game } from '../Game'
 import { localStore } from '../net/idb'
 import { DEFAULT_LOOK, LOOK_N, type Shared } from '../../shared/protocol'
+import { PAD_KEY } from '../Pad'
 import { get, persist, set, token, useUi, type Guide, type Quality, type Settings } from '../store'
 import { Letter } from './Letter'
 import { TONES, toneCss } from '../world/pieces'
@@ -164,6 +165,7 @@ function SettingsForm({ game }: P) {
     <Range label="Efectos" value={s.vol.effects} min={0} max={1} step={0.05} show={pc(s.vol.effects)} on={(effects) => up({ vol: { ...s.vol, effects } })} />
     <Range label="Naturaleza" value={s.vol.ambient} min={0} max={1} step={0.05} show={pc(s.vol.ambient)} on={(ambient) => up({ vol: { ...s.vol, ambient } })} />
     <Seg<'real' | 'pixel' | 'simple'> label="Gráficos" v={s.style ?? 'real'} opts={[['real', 'Realistas'], ['pixel', 'Píxel'], ['simple', 'Básicos']]} on={(style) => up({ style, picked: true })} />
+    <Seg<'ps' | 'xbox'> label="Botones del mando" v={s.buttons ?? 'ps'} opts={[['ps', 'PlayStation'], ['xbox', 'Xbox']]} on={(buttons) => { up({ buttons }); if (get().pad) set({ pad: buttons }) }} />
   </>
 }
 
@@ -181,7 +183,7 @@ function CostRow({ game, cost, times = 1 }: P & { cost: Cost; times?: number }) 
 function Hud({ game }: P) {
   const u = useUi((s) => s), { panel } = u, off = !u.hud && !panel
   const [hint, setHint] = useState(true)
-  useEffect(() => { const t = setTimeout(() => setHint(false), 16000); return () => clearTimeout(t) }, [])
+  const padOn = useUi((s) => s.pad); useEffect(() => { setHint(true); const t = setTimeout(() => setHint(false), 16000); return () => clearTimeout(t) }, [padOn])
   const place = u.toasts.filter((t) => t.kind === 'place').at(-1), notes = u.toasts.filter((t) => t.kind === 'note'), gots = u.toasts.filter((t) => t.kind === 'got'), ok = u.toasts.filter((t) => t.kind === 'done').at(-1), up = u.toasts.filter((t) => t.kind === 'level').at(-1), now = Date.now()
   if (u.cine) return <Cinema game={game} />
   return <>
@@ -192,11 +194,11 @@ function Hud({ game }: P) {
       {ok && <div className="ok" key={ok.id} role="status"><i>✓</i>{ok.text}</div>}
       {up && <div className="lvl" key={up.id} role="status"><small>Has subido de nivel</small><h2>{up.text}</h2>{opensAt(+up.sub!).length > 0 && <><p>Ahora puedes hacer</p><ul>{opensAt(+up.sub!).slice(0, 8).map((id) => <li key={id}><Pic game={game} id={id} />{nameOf(id)}</li>)}</ul></>}</div>}
       <div className="clock"><b>Día {u.day}</b><span>{partOfDay(u.hour)}</span></div>
-      {u.prompt && !u.build && <div className="prompt"><kbd>E</kbd>{u.prompt.text}</div>}
+      {u.prompt && !u.build && <div className="prompt"><kbd>{u.pad ? PAD_KEY[u.pad].a : 'E'}</kbd>{u.prompt.text}</div>}
       <div className="gots" aria-live="polite">{gots.slice(-4).map((t) => <div className="got" key={t.id}><Pic game={game} id={t.item!} />{t.text} <b>{t.sub}</b></div>)}</div>
       {place && !up && <div className="place" key={place.id} role="status"><h2>{place.text}</h2><p>{place.sub}</p></div>}
       {u.build ? <BuildBar game={game} /> : <Hotbar game={game} />}
-      {!u.touch && <div className="hint" style={{ opacity: hint && !u.sub && !u.build ? 1 : 0 }}><kbd>W A S D</kbd> caminar&ensp;<kbd>Mayús</kbd> correr&ensp;<kbd>E</kbd> usar<br /><kbd>Tab</kbd> mochila&ensp;<kbd>B</kbd> construir&ensp;<kbd>M</kbd> mapa<br /><kbd>Q</kbd> qué es cada cosa&ensp;<kbd>F</kbd> farol&ensp;<kbd>G</kbd> silbar&ensp;<kbd>Z</kbd> <kbd>V</kbd> girar la cámara&ensp;<kbd>Esc</kbd> pausa</div>}
+      {!u.touch && <div className="hint" style={{ opacity: hint && !u.sub && !u.build ? 1 : 0 }}>{u.pad ? <PadHint k={u.pad} /> : <><kbd>W A S D</kbd> caminar&ensp;<kbd>Mayús</kbd> correr&ensp;<kbd>E</kbd> usar<br /><kbd>Tab</kbd> mochila&ensp;<kbd>B</kbd> construir&ensp;<kbd>M</kbd> mapa<br /><kbd>Q</kbd> qué es cada cosa&ensp;<kbd>F</kbd> farol&ensp;<kbd>G</kbd> silbar&ensp;<kbd>Z</kbd> <kbd>V</kbd> girar la cámara&ensp;<kbd>Esc</kbd> pausa</>}</div>}
     </>}
     <div className="notes" role="status">{notes.slice(-2).map((t) => <p key={t.id}>{t.text}</p>)}</div>
     {u.sub && (!panel || panel === 'mapa') && <div className="sub" role="status" key={u.sub.text}><b>{u.sub.who}</b> {u.sub.text}</div>}
@@ -211,22 +213,26 @@ function Hud({ game }: P) {
 /** Barra de abajo: lo que llevas, siempre a la vista. */
 const BAR: ItemId[] = ['rama', 'piedra', 'fibra', 'madera', 'tablon', 'tela', 'resina']
 function Hotbar({ game }: P) {
-  const have = useHave(), seen = useUi((s) => s.seen), food = useUi((s) => s.food), clean = useUi((s) => s.clean), rest = useUi((s) => s.rest), xp = useUi((s) => s.xp), breath = useUi((s) => s.breath), touch = useUi((s) => s.touch), lv = useLevel(), at = xpFor(lv), to = xpFor(lv + 1), tools = (['hacha', 'hachafina', 'pico', 'lanza', 'cana', 'lazo'] as ItemId[]).filter(have)
+  const pad = useUi((s) => s.pad), have = useHave(), seen = useUi((s) => s.seen), food = useUi((s) => s.food), clean = useUi((s) => s.clean), rest = useUi((s) => s.rest), xp = useUi((s) => s.xp), breath = useUi((s) => s.breath), touch = useUi((s) => s.touch), lv = useLevel(), at = xpFor(lv), to = xpFor(lv + 1), tools = (['hacha', 'hachafina', 'pico', 'lanza', 'cana', 'lazo'] as ItemId[]).filter(have)
   return <div className="bar2">
     <button type="button" className="level" onClick={() => game.panel('historia')} title={`Nivel ${lv}`} aria-label={`Nivel ${lv}`}><b>{lv}</b><i><em style={{ height: `${lv >= MAX_LEVEL ? 100 : Math.min(1, (xp - at) / (to - at)) * 100}%` }} /></i></button>
     <div className="vital">{([['Comida', food, '#e88a3c'], ['Limpieza', clean, '#6cc4d0'], ['Sueño', rest, '#b49ae0']] as const).map(([n, v, c]) => <Fragment key={n}><span>{n}</span><i className={v < 0.2 ? 'low' : ''}><b style={{ width: `${v * 100}%`, background: c }} /></i></Fragment>)}{breath < 0.98 && <><span>Aliento</span><i><b className="air" style={{ width: `${breath * 100}%` }} /></i></>}</div>
-    <button type="button" className="things" onClick={() => game.panel('mochila')} aria-label="Abrir la mochila">{BAR.filter((id) => seen.includes(id)).map((id) => <span key={id} className={have(id) ? '' : 'zero'}><Pic game={game} id={id} /><em>{have(id)}</em></span>)}{tools.map((id) => <span key={id} className="tool"><Pic game={game} id={id} /></span>)}{!touch && <kbd>Tab</kbd>}</button>
-    {!touch && <button type="button" className="mk" onClick={() => game.panel('construir')}>Construir <kbd>B</kbd></button>}
+    <button type="button" className="things" onClick={() => game.panel('mochila')} aria-label="Abrir la mochila">{BAR.filter((id) => seen.includes(id)).map((id) => <span key={id} className={have(id) ? '' : 'zero'}><Pic game={game} id={id} /><em>{have(id)}</em></span>)}{tools.map((id) => <span key={id} className="tool"><Pic game={game} id={id} /></span>)}{!touch && <kbd>{pad ? PAD_KEY[pad].y : 'Tab'}</kbd>}</button>
+    {!touch && <button type="button" className="mk" onClick={() => game.panel('construir')}>Construir <kbd>{pad ? PAD_KEY[pad].x : 'B'}</kbd></button>}
   </div>
 }
+function PadHint({ k }: { k: 'xbox' | 'ps' }) {
+  const n = PAD_KEY[k]
+  return <><kbd>{n.a}</kbd> usar y saltar&ensp;<kbd>{n.rt}</kbd> correr&ensp;<kbd>{n.lb}</kbd> <kbd>{n.rb}</kbd> girar la cámara<br /><kbd>{n.x}</kbd> construir&ensp;<kbd>{n.y}</kbd> mochila&ensp;<kbd>{n.back}</kbd> mapa&ensp;<kbd>{n.start}</kbd> pausa<br /><kbd>{n.lt}</kbd> qué es cada cosa&ensp;<kbd>▲</kbd> farol&ensp;<kbd>▼</kbd> silbar</>
+}
 function BuildBar({ game }: P) {
-  const b = useUi((s) => s.build)!, touch = useUi((s) => s.touch), d = b.k && PIECE[b.k], tones = b.k ? TONES[b.k] : undefined
+  const pad = useUi((s) => s.pad), b = useUi((s) => s.build)!, touch = useUi((s) => s.touch), d = b.k && PIECE[b.k], tones = b.k ? TONES[b.k] : undefined
   return <div className="bb">
     {d ? <><div className="bbp"><Pic game={game} id={b.k!} v={b.v} /></div><div className="bbt"><h3>{d.name}</h3><CostRow game={game} cost={(b.times ?? 1) > 1 ? Object.fromEntries(Object.entries(d.cost).map(([k, n]) => [k, n! * b.times!])) : d.cost} />{tones && <div className="tones" role="group" aria-label="Color">{tones.map((c, i) => <button type="button" key={i} aria-label={`Color ${i + 1}`} aria-pressed={i === b.v} style={{ background: toneCss(c) }} onClick={() => game.tone(i)} />)}</div>}</div></>
       : <div className="bbt"><h3>Quitar piezas</h3><p>{b.label ?? 'Apunta a lo que quieras quitar'}. Te devuelve todo el material.</p></div>}
     <p className={b.why ? 'why' : 'why good'} role="status">{b.why ?? (d ? b.label ?? 'Aquí cabe' : 'Listo')}</p>
     <div className="keys">{touch ? <><button type="button" className="go" onClick={() => game.place()}>{d ? 'Poner' : 'Quitar'}</button>{d && <button type="button" onClick={() => game.rotate()}>Girar</button>}<button type="button" onClick={() => game.spin(1)}>Cámara</button><button type="button" onClick={() => game.panel('construir')}>Piezas</button>{d && <button type="button" onClick={() => game.startBuild(null)}>Borrar</button>}<button type="button" onClick={() => game.stopBuild()}>Salir</button></>
-      : <><span><kbd>Clic</kbd> {d ? 'poner' : 'quitar'}</span>{d && <><span><kbd>R</kbd> girar la pieza</span>{tones && <span><kbd>C</kbd> color</span>}<span><kbd>X</kbd> quitar piezas</span></>}<span><kbd>Z</kbd> <kbd>V</kbd> girar la cámara</span><span><kbd>B</kbd> piezas</span><span><kbd>Esc</kbd> salir</span></>}</div>
+      : pad ? <><span><kbd>{PAD_KEY[pad].a}</kbd> {d ? 'poner' : 'quitar'}</span>{d && <><span><kbd>{PAD_KEY[pad].x}</kbd> girar la pieza</span>{tones && <span><kbd>{PAD_KEY[pad].y}</kbd> color</span>}<span><kbd>{PAD_KEY[pad].lt}</kbd> quitar piezas</span></>}<span><kbd>Palanca derecha</kbd> apuntar</span><span><kbd>{PAD_KEY[pad].lb}</kbd> <kbd>{PAD_KEY[pad].rb}</kbd> cámara</span><span><kbd>{PAD_KEY[pad].b}</kbd> salir</span></> : <><span><kbd>Clic</kbd> {d ? 'poner' : 'quitar'}</span>{d && <><span><kbd>R</kbd> girar la pieza</span>{tones && <span><kbd>C</kbd> color</span>}<span><kbd>X</kbd> quitar piezas</span></>}<span><kbd>Z</kbd> <kbd>V</kbd> girar la cámara</span><span><kbd>B</kbd> piezas</span><span><kbd>Esc</kbd> salir</span></>}</div>
   </div>
 }
 
@@ -282,7 +288,7 @@ const Reading = ({ game, text }: P & { text: string[] }) => { useEffect(() => { 
 /** Plano de cine: bandas, texto y salida. */
 function Cinema({ game }: P) {
   const c = useUi((s) => s.cine)!, touch = useUi((s) => s.touch)
-  return <div className="cinema" onClick={() => game.story.skip()}><p className="sh" key={c.text} role="status">{c.text}</p><button type="button">{touch ? 'Toca para saltar' : <>Saltar <kbd>Esc</kbd></>}</button></div>
+  return <div className="cinema" onClick={() => game.story.skip()}><p className="sh" key={c.text} role="status">{c.text}</p><button type="button">{touch ? 'Toca para saltar' : <>Saltar <kbd>{get().pad ? PAD_KEY[get().pad as 'xbox'].a : 'Esc'}</kbd></>}</button></div>
 }
 
 /** Objetivo actual, con lo que falta dibujado. */

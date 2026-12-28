@@ -27,6 +27,7 @@ import { Post } from './render/Post'
 import { loadReal, type Real } from './render/real'
 import { atlas } from './render/sprites'
 import { Thumbs } from './render/Thumbs'
+import { Pad } from './Pad'
 import { get, persist, recall, say, set, toast, token, type Panel, type Quality, type Style } from './store'
 import { Story } from './Story'
 import { City } from './world/City'
@@ -132,7 +133,7 @@ export class Game {
   private async basic() { this.lite = true; this.setup('baja'); await this.setStyle('simple'); const n = { ...get().settings, quality: 'baja' as Quality, style: 'simple' as const }; set({ settings: n }); if (!this.card().soft) persist('settings', n) }
   /** La tarjeta que usa el navegador; si dibuja con el procesador, no puede con el aspecto completo. */
   private card() { const gl = this.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'), n = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; return { n, soft: /swiftshader|basic render|llvmpipe|softpipe|software/i.test(n) } }
-  lite = false; private knock = 0
+  lite = false; private knock = 0; readonly pad = new Pad(this)
   async init(seed = hashString('everwild')) {
     const s = get().settings, q = new URLSearchParams(location.search), stuck = recall<{ n: number }>('arranque', { n: 0 }).n > 0, test = q.has('manual'), card = this.card()
     this.lite = q.has('ligero') || (!test && (stuck || s.style === 'simple' || (card.soft && !s.picked)))
@@ -225,7 +226,7 @@ export class Game {
       case 'level': if (m.id === this.me) { toast({ kind: 'level', text: `Nivel ${m.level}`, sub: String(m.level) }, 6500); this.sound.awaken() } else toast({ kind: 'note', text: `${m.name} ha subido al nivel ${m.level}.` }, 4200); return
       case 'taken': this.view.taken.add(m.id); this.view.dirty = true; return
       case 'back': if (m.id[0] === 'd') { this.view.solids.off.delete(m.id); this.view.solids.rev++; this.view.city.back(m.id); this.world!.felled = this.world!.felled.filter((q) => q !== m.id) } else { this.view.taken.delete(m.id); this.view.dirty = true } return
-      case 'hit': { const d = this.view.city.thing(m.id); if (d && Math.hypot(d.x - this.pos.x, d.z - this.pos.z) < 22) { this.sound.chop(d.kind === 'roca'); this.view.city.shake(m.id) } return }
+      case 'hit': { const d = this.view.city.thing(m.id); if (d && Math.hypot(d.x - this.pos.x, d.z - this.pos.z) < 22) { this.sound.chop(d.kind === 'roca'); this.view.city.shake(m.id); if (m.by === this.me) this.pad.buzz(0.35, 70) } return }
       case 'felled': { const d = this.view.city.thing(m.id)!, by = this.remotes.get(m.by)?.pos ?? this.pos; this.view.solids.off.add(m.id); this.view.solids.rev++; this.world!.felled.push(m.id); this.view.city.fell(m.id, true, by); if (Math.hypot(d.x - this.pos.x, d.z - this.pos.z) < 22) this.sound.fall(d.kind === 'roca'); return }
       case 'built': { const old = this.builds.all.get(m.b.id); if (old) this.builds.remove(old.id); this.builds.add(m.b); this.construct.put(m.b, !old); if (!old && this.world) this.world.built.push(m.b); if (!old && Math.hypot(m.b.x - this.pos.x, m.b.z - this.pos.z) < 22) { const now = performance.now(); if (now - this.knock < 45) return; this.knock = now; m.b.k === 'hoguera' ? this.sound.ignite() : this.sound.place() } return }
       case 'razed': this.builds.remove(m.id); this.construct.drop(m.id); if (performance.now() - this.knock > 45) { this.knock = performance.now(); this.sound.wood(false) } return
@@ -380,7 +381,7 @@ private talk(id: string) {
   setLook(look: Look, name: string) { set({ look, name }); persist('look', look); persist('name', name); this.body.setLook(look); this.send({ t: 'look', look, name: name || 'Caminante' }) }
 
   // ───────── Bucle ─────────
-  start() { this.prev = performance.now(); const f = (t: number) => { this.raf = requestAnimationFrame(f); const dt = Math.min(0.1, (t - this.prev) / 1000); this.prev = t; if (get().screen !== 'loading' && this.view) { this.adapt(dt); this.step(Math.min(dt, 0.05)); this.draw() } }; this.raf = requestAnimationFrame(f) }
+  start() { this.prev = performance.now(); const f = (t: number) => { this.raf = requestAnimationFrame(f); const dt = Math.min(0.1, (t - this.prev) / 1000); this.prev = t; if (get().screen !== 'loading' && this.view) { this.adapt(dt); this.pad.poll(dt); this.step(Math.min(dt, 0.05)); this.draw() } }; this.raf = requestAnimationFrame(f) }
   stop() { cancelAnimationFrame(this.raf) }
   /** Si el equipo no llega, engorda el píxel antes que perder fluidez. */
   private adapt(dt: number) { if (!get().settings.auto || document.hidden) return; this.slow = lerp(this.slow || dt, dt, 0.04); const bad = this.slow > 1 / 16; if ((this.hudT += dt) < (bad ? 1.2 : 3)) return; this.hudT = 0; if (this.slow <= 1 / 38) return
