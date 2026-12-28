@@ -4,6 +4,7 @@
 ## 0.12.4 — Tejado a medida
 
 - Si las paredes cierran la casa, un clic la cubre entera con su forma. Si falta material, cubre lo que puede y dice cuánto queda.
+- Mientras falten casillas, el techo se ve plano; al quedar la casa cerrada y cubierta, el tejado se levanta. Los techos sin casa cerrada (porches) quedan planos.
 - Quitar un tejado así lo quita entero y devuelve el material.
 - Las aristas del tejado van por la diagonal correcta y los postes ya no asoman.
 - La partida completa automática (play.py) está adaptada, pero no se ha vuelto a pasar entera.
