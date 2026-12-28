@@ -27,7 +27,7 @@ const VERA: Look = { skin: 1, hair: 5, hairStyle: 3, cloak: 0, tunic: 4, beard: 
 /** Guion en marcha: planos de cine, ecos, voz de la Brasa y guía. */
 export class Story {
   readonly group = new THREE.Group()
-  private cine: { shots: Shot[]; i: number; t: number; wait: number; cut: boolean; end: () => void; cue?: (i: number, t: number, dt: number) => void } | null = null
+  private cine: { shots: Shot[]; i: number; t: number; wait: number; cut: boolean; /** Escena (los planos `more` no cuentan) y su tiempo. */ sc: number; st: number; end: () => void; cue?: (i: number, t: number, dt: number) => void } | null = null
   private queue: { who: string; text: string }[] = []; private subT = 0; private gap = 0
   private ember: THREE.Points; private trail: THREE.Vector3[] = Array.from({ length: 16 }, () => new THREE.Vector3(0, -99, 0))
   private dots: THREE.Points
@@ -67,10 +67,10 @@ export class Story {
     const mk = (l: Look) => { const b = new Body(l); this.group.add(b.root); this.cast.push(b); return b }, v = mk(VERA), n = mk(NAHIA), put = (b: Body, x: number, z: number, yaw: number) => { b.root.visible = true; b.root.position.set(x, Math.max(T.height(x, z), 0), z); b.root.rotation.y = yaw }
     this.play(prologue(W), () => { this.clear(); this.g.body.root.rotation.x = 0; this.g.body.root.visible = true; this.g.panel('carta'); this.say(0) }, (i, t, dt) => {
       const me = this.g.body.root; me.visible = i === 4; v.root.visible = n.root.visible = false; for (const c of this.fire) c.visible = i === 1
-      if (i === 1) { put(v, 53, 28.8, 2.2); put(n, 55.2, 28.9, -2.0); v.update(dt, t % 3 < 1.6 ? 'gather' : 'idle', 0, false); n.update(dt, 'idle', 0, false) }
-      if (i === 2) { const u = Math.min(1, t / 6); put(v, 119 + u * 5.5, 88 + u * 1.2, 1.35); put(n, 117 - u * 5.5, 88.6 - u * 1.2, -1.8); v.update(dt, 'walk', 1.1, true); n.update(dt, 'walk', 1.1, true) }
-      if (i === 3) { const u = Math.min(1, t / 7); put(v, 142 + u * 8.4, 98, 1.57); v.root.position.y = Math.max(...[-0.4, 0, 0.4].map((q) => T.height(v.root.position.x + q, 98))); v.update(dt, 'walk', 1.15, true) }
-      if (i === 4) { me.position.copy(this.g.pos); me.rotation.x = 0; me.rotation.y = this.g.yaw + Math.sin(t * 0.9) * 0.55 }
+      if (i === 1) { put(v, 53, 28.8, 2.2); put(n, 55.2, 28.9, -2.0); v.update(dt, t % 1.6 < 1 ? 'gather' : 'idle', 0, false); n.update(dt, t > 3.3 ? 'chop' : 'idle', 0, false) }
+      if (i === 2) { const u = Math.min(1, t / 4.4); put(v, 118.7 + u * 2.2, 88.6 + u * 6.6, 0.32); put(n, 117.3 - u * 7.6, 87.6 - u * 3.4, -1.99); v.update(dt, 'run', 2.6, true); n.update(dt, 'run', 2.6, true) }
+      if (i === 3) { const u = Math.min(1, t / 6); put(v, 143.4 + u * 7.2, 98, 1.57); v.root.position.y = Math.max(...[-0.4, 0, 0.4].map((q) => T.height(v.root.position.x + q, 98))); v.update(dt, 'walk', 1.2, true) }
+      if (i === 4) { me.position.copy(this.g.pos); me.rotation.x = 0; me.rotation.y = this.g.yaw + Math.sin(t * 1.7) * 0.6 }
     }); this.g.sound.scene('noche')
   }
   private fire: THREE.Object3D[] = []
@@ -131,16 +131,19 @@ export class Story {
   private clear() { for (const b of [...this.ghosts, ...this.cast]) this.group.remove(b.root); this.ghosts = []; this.cast = []; this.g.sound?.scene(null) }
 
   // ───────── Cine ─────────
-  private play(shots: Shot[], end: () => void, cue?: (i: number, t: number, dt: number) => void) { this.cine = { shots, i: 0, t: 0, wait: 0, cut: true, end, cue }; this.g.stopBuild(); this.g.input.keys.clear(); this.queue = []; if (get().panel) this.g.panel(null); set({ cine: { text: '', black: true }, sub: null, prompt: null }) }
+  private play(shots: Shot[], end: () => void, cue?: (i: number, t: number, dt: number) => void) { this.cine = { shots, i: 0, t: 0, wait: 0, cut: true, sc: 0, st: 0, end, cue }; this.g.stopBuild(); this.g.input.keys.clear(); this.queue = []; if (get().panel) this.g.panel(null); set({ cine: { text: '', black: true }, sub: null, prompt: null }) }
   skip() { const c = this.cine; if (!c) return; this.g.voice.stop(); this.cine = null; this.g.body.root.visible = true; set({ cine: null }); this.g.snapCam(); c.end() }
   camera(dt: number) {
-    const c = this.cine!, s = c.shots[c.i], u = clamp(c.t / s.s, 0, 1), k = smooth(0, 1, u) * 0.6 + u * 0.4, m = (i: number) => s.at[i] + (s.to[i] - s.at[i]) * k
-    this.g.frame(new THREE.Vector3(m(0), m(1), m(2)), s.z0 + (s.z1 - s.z0) * k, Math.max(s.z0, s.z1)); c.cue?.(c.i, c.t, dt); this.ghostK.value += (1 - this.ghostK.value) * damp(1.4, dt)
-    if (c.cut) { c.wait += dt; if (c.wait > 0.7) { c.cut = false; c.t = 0; set({ cine: { text: s.text, black: false } }); this.g.voice.say(s.text) } return }
-    c.t += dt
-    const talking = this.g.voice.busy && c.t < s.s + 7; if (talking && c.t > s.s - 0.75) c.t = s.s - 0.75
-    if (c.t > s.s - 0.7 && !get().cine?.black) set({ cine: { text: '', black: true } })
-    if (c.t >= s.s) { if (++c.i >= c.shots.length) { c.i--; this.skip() } else { c.cut = true; c.wait = 0; c.t = 0 } }
+    const c = this.cine!, s = c.shots[c.i], u = clamp(c.t / s.s, 0, 1), k = 1 - (1 - u) ** 1.9, m = (i: number) => s.at[i] + (s.to[i] - s.at[i]) * k // Arranca con brío y se asienta
+    this.g.frame(new THREE.Vector3(m(0), m(1), m(2)), s.z0 + (s.z1 - s.z0) * k, Math.max(s.z0, s.z1)); c.cue?.(c.sc, c.st, dt); this.ghostK.value += (1 - this.ghostK.value) * damp(1.4, dt)
+    if (c.cut) { c.wait += dt; if (c.wait > 0.3) { c.cut = false; c.t = 0; set({ cine: { text: s.text, black: false } }); this.g.voice.say(s.text) } return }
+    c.t += dt; c.st += dt; const next = c.shots[c.i + 1], last = !next?.more
+    // La frase siempre termina: si la voz va más lenta, espera el último plano de la escena
+    if (last && this.g.voice.busy && c.t < s.s + 7 && c.t > s.s - 0.35) c.t = s.s - 0.35
+    if (last && c.t > s.s - 0.3 && !get().cine?.black) set({ cine: { text: '', black: true } })
+    if (c.t < s.s) return
+    if (!next) return this.skip()
+    c.i++; c.t = 0; if (last) { c.sc++; c.st = 0; c.cut = true; c.wait = 0 }
   }
   speak(who: string, text: string) { this.subT = 2 + text.length * 0.055; set({ sub: { who, text } }); this.g.sound.voice(text.length) }
 

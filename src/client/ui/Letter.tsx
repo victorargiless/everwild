@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { hash2, vnoise } from '../../shared/rng'
 
 /**
@@ -9,18 +9,26 @@ type Kind = 'carta' | 'cuaderno'
 const S = 3
 const C = { paper: ['#f4e4bf', '#efdcb2', '#e8d2a3', '#dfc592'], rim: '#b98f5c', burn: '#8a5a3c', fold: '#d9be8c', ink: '#5a3440', pine: ['#2f5a3a', '#3d6e44', '#4f8449'], leaf: ['#8fa83e', '#a9bd4c', '#c3cf63'], autumn: ['#b4552e', '#d0743a'], trunk: '#4c2f2a', grass: ['#6f8f34', '#8aa83f', '#a8c04e'], earth: '#b86a48', snow: ['#dfe9f2', '#f5f8fb', '#b9cadb'], red: '#c43c32', gold: '#ffb23e', wall: '#b5794e', roof: '#c8a25a', night: '#4c5f86' }
 
+/** El papel no cambia: se guarda pintado, y con él la distancia al borde de cada punto. */
+let kept: { key: string; paper: HTMLCanvasElement; d: Float32Array } | null = null
 function draw(c: HTMLCanvasElement, W: number, H: number, kind: Kind, t: number) {
-  const w = Math.ceil(W / S), h = Math.ceil(H / S); if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const g = c.getContext('2d')!; g.clearRect(0, 0, w, h)
+  const w = Math.ceil(W / S), h = Math.ceil(H / S); if (c.width !== w || c.height !== h) { c.width = w; c.height = h } const G = c.getContext('2d')!; let g = G; g.clearRect(0, 0, w, h)
   const px = (x: number, y: number, a: number, b: number, f: string) => { g.fillStyle = f; g.fillRect(Math.round(x), Math.round(y), a, b) }, seed = kind === 'carta' ? 3 : 11, cold = kind === 'cuaderno'
   // Papel con el borde rasgado
   const m = 5, edge = (u: number, s: number) => m + (vnoise(u / 5, s, seed) - 0.5) * 4 + (vnoise(u / 1.6, s + 9, seed) - 0.5) * 2.2
-  const inside = (x: number, y: number) => Math.min(x - edge(y, 1), w - 1 - x - edge(y, 2), y - edge(x, 3), h - 1 - y - edge(x, 4))
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const d = inside(x, y); if (d < 0) continue; const n = vnoise(x / 17, y / 13, seed) * 0.7 + vnoise(x / 4, y / 4, seed + 1) * 0.3 + Math.max(0, 7 - d) * 0.05
-    let f = C.paper[n > 0.78 ? 3 : n > 0.62 ? 2 : n > 0.42 ? 1 : 0]; if (d < 1.1) f = C.burn; else if (d < 2.1) f = C.rim; else if (Math.abs(y - h * 0.36) < 0.6 || Math.abs(x - w * 0.5) < 0.6) f = hash2(x, y, 5) % 5 ? C.fold : f
-    const r = Math.hypot(x - w * 0.86, y - h * 0.3); if (d > 3 && r > 8.5 && r < 10 && hash2(x, y, 8) % 4) f = C.paper[3]
-    px(x, y, 1, 1, f)
+  const rim = (x: number, y: number) => Math.min(x - edge(y, 1), w - 1 - x - edge(y, 2), y - edge(x, 3), h - 1 - y - edge(x, 4))
+  const key = `${kind}:${w}:${h}`
+  if (kept?.key !== key) {
+    const paper = document.createElement('canvas'); paper.width = w; paper.height = h; kept = { key, paper, d: new Float32Array(w * h) }; g = paper.getContext('2d')!
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const d = rim(x, y); kept.d[y * w + x] = d; if (d < 0) continue; const n = vnoise(x / 17, y / 13, seed) * 0.7 + vnoise(x / 4, y / 4, seed + 1) * 0.3 + Math.max(0, 7 - d) * 0.05
+      let f = C.paper[n > 0.78 ? 3 : n > 0.62 ? 2 : n > 0.42 ? 1 : 0]; if (d < 1.1) f = C.burn; else if (d < 2.1) f = C.rim; else if (Math.abs(y - h * 0.36) < 0.6 || Math.abs(x - w * 0.5) < 0.6) f = hash2(x, y, 5) % 5 ? C.fold : f
+      const r = Math.hypot(x - w * 0.86, y - h * 0.3); if (d > 3 && r > 8.5 && r < 10 && hash2(x, y, 8) % 4) f = C.paper[3]
+      px(x, y, 1, 1, f)
+    }
+    g = G
   }
+  g.drawImage(kept.paper, 0, 0); const D = kept.d, inside = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? -9 : D[(y | 0) * w + (x | 0)])
   // Suelo del bosque en la parte de abajo, recortado por el papel
   const base = h - 16, ground = (x: number) => base + Math.round((vnoise(x / 11, 2, seed) - 0.5) * 7), clip = (x: number, y: number) => inside(x, y) > 2, dot = (x: number, y: number, f: string) => { x = Math.round(x); y = Math.round(y); if (clip(x, y)) px(x, y, 1, 1, f) }
   for (let x = 0; x < w; x++) for (let y = ground(x); y < h; y++) { const k = y - ground(x); dot(x, y, cold ? C.snow[k < 1 ? 1 : hash2(x, y, 3) % 5 ? 0 : 2] : k < 1 ? C.grass[2] : k > 9 ? C.earth : C.grass[hash2(x >> 1, y >> 1, 3) % 3 ? 1 : 0]) }
@@ -47,11 +55,11 @@ function draw(c: HTMLCanvasElement, W: number, H: number, kind: Kind, t: number)
 }
 
 export function Letter({ kind, text, label, close }: { kind: Kind; text: string[]; label: string; close: () => void }) {
-  const box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null)
+  const [now, setNow] = useState(false), box = useRef<HTMLDivElement>(null), cv = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const el = box.current!, still = matchMedia('(prefers-reduced-motion: reduce)').matches; let on = true, last = -1, id = 0
     const paint = (ms: number) => { if (!on) return; const k = Math.floor(ms / 125); if (k !== last) { last = k; draw(cv.current!, el.offsetWidth, el.offsetHeight, kind, still ? 1 : k / 8) } if (!still) id = requestAnimationFrame(paint) }
     id = requestAnimationFrame(paint); const ro = new ResizeObserver(() => { last = -1; if (still) paint(0) }); ro.observe(el); return () => { on = false; cancelAnimationFrame(id); ro.disconnect() }
   }, [kind])
-  return <div className={`veil letter ${kind}`}><div className="lwrap"><div className="lpaper" ref={box}><canvas ref={cv} aria-hidden="true" /><div className="ltext">{text.map((p, i) => <p key={p} className={kind === 'carta' && i === text.length - 1 ? 'sign' : ''} style={{ animationDelay: `${0.25 + i * 0.5}s` }}>{p}</p>)}</div></div><button type="button" className="go" autoFocus onClick={close}>{label}</button></div></div>
+  return <div className={`veil letter ${kind}${now ? ' done' : ''}`} onClick={() => setNow(true)}><div className="lwrap"><div className="lpaper" ref={box}><canvas ref={cv} aria-hidden="true" /><div className="ltext">{text.map((p, i) => <p key={p} className={kind === 'carta' && i === text.length - 1 ? 'sign' : ''} style={{ animationDelay: `${0.1 + i * 0.16}s` }}>{p}</p>)}</div></div><button type="button" className="go" autoFocus onPointerDown={(e) => { if (e.button === 0) close() }} onClick={close}>{label}</button></div></div>
 }

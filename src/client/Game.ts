@@ -266,7 +266,7 @@ export class Game {
     const toggles: Record<string, Panel> = { Tab: 'mochila', KeyI: 'mochila', KeyB: 'construir', KeyM: 'mapa', KeyP: 'foto', KeyJ: 'historia' }
     if (toggles[c]) return this.panel(s.panel === toggles[c] || (c === 'Tab' && s.panel && ['fabricar', 'construir', 'historia'].includes(s.panel)) ? null : toggles[c])
     if (c === 'KeyH') return set({ hud: !s.hud })
-    if (s.panel) { if (c === 'KeyE' && s.panel === 'carta') this.panel(null); return }
+    if (s.panel) { if (['KeyE', 'Enter', 'Space'].includes(c) && (s.panel === 'carta' || s.panel === 'cuaderno')) this.panel(null); return }
     if (c === 'KeyE') this.interact(); if (c === 'KeyQ') this.story.sense(); if (c === 'KeyF') this.toggleLantern(); if (c === 'KeyG') this.whistle(); if (c === 'KeyX' && this.builds.all.size) this.startBuild(null)
     if ((c === 'Enter' || c === 'KeyT') && s.world?.remote) this.panel('chat')
   }
@@ -475,7 +475,7 @@ private talk(id: string) {
   // ───────── Cámara ─────────
   private follow(dt: number, snap = false) { this.push = 1; const k = snap ? 1 : damp(5, dt), p = this.pos, lead = 0.28; this.focus.x += (p.x + this.vel.x * lead - this.focus.x) * k; this.focus.z += (p.z + this.vel.z * lead - this.focus.z) * k; this.focus.y += (p.y + 1.4 - this.focus.y) * (snap ? 1 : damp(4, dt)); this.zoomNow += (this.zoom - this.zoomNow) * (snap ? 1 : damp(6, dt)); if (Math.abs(this.zoom - this.zoomNow) < 0.02) this.zoomNow = this.zoom }
   snapCam() { this.follow(0, true) }
-  frame(p: THREE.Vector3, z: number, wide = z) { this.focus.copy(p); this.push = wide / z; this.zoomNow = wide * Math.max(1, Math.min(1.45, 0.95 / (this.camera.userData.a ?? 1.6))) }
+  frame(p: THREE.Vector3, z: number, wide = z) { if (this.real) wide = z; this.focus.copy(p); this.push = wide / z; this.zoomNow = wide * Math.max(1, Math.min(1.45, 0.95 / (this.camera.userData.a ?? 1.6))) }
   private photoCam(dt: number) { this.push = 1; const a = this.input.axis(), v = (a.run ? 16 : 7) * dt, c = this.photo.pos; c.addScaledVector(RIGHT, a.x * v - this.input.look.x * 0.02).addScaledVector(v3(-Math.SQRT1_2, 0, -Math.SQRT1_2), a.y * v * 1.6 + this.input.look.y * 0.03); this.input.look.x = this.input.look.y = 0; c.x = clamp(c.x, this.pos.x - 60, this.pos.x + 60); c.z = clamp(c.z, this.pos.z - 60, this.pos.z + 60); this.photo.zoom = clamp(this.photo.zoom * 1.12 ** this.input.zoom, 5, 60); this.input.zoom = 0; this.focus.copy(c); this.zoomNow = this.photo.zoom }
   private titleCam(dt: number) {
     this.push = 1; const t = this.clock, b = this.body, a = this.camera.userData.a ?? 1.6, look = this.titleView === 'look', y = this.view.terrain.height(37.5, 34.5), wide = a > 1.1

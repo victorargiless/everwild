@@ -1,6 +1,10 @@
 # Progreso · versión 0.8.2
 
 
+## 0.12.0 · Prólogo con ritmo
+- Las cinco frases se cuentan en once planos con cortes secos y cámara más viva: de unos 36 a unos 22 segundos.
+- La carta se cierra al instante con el botón, E, Intro, Espacio o Esc; un toque en el papel muestra el texto entero. El papel se pinta una sola vez y ya no atasca.
+
 ## 0.11.2 · Letra
 - La letra de píxeles es siempre la de los títulos, desde la carga y en los dos aspectos.
 

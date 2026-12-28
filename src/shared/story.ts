@@ -117,16 +117,28 @@ export const FAVORS: Favor[] = [
 ]
 
 /** Planos de cine: adónde mira la cámara, con qué zoom y a qué hora. */
-export interface Shot { at: [number, number, number]; to: [number, number, number]; z0: number; z1: number; hour: number; s: number; text: string }
+export interface Shot { at: [number, number, number]; to: [number, number, number]; z0: number; z1: number; hour: number; s: number; text: string
+  /** Otro plano de la misma escena: corte seco, y la frase y la voz siguen. */
+  more?: boolean }
+type P3 = [number, number, number]
 const H = P.hito, I = P.isla, H0 = P.inicio
-/** El prólogo: cinco escenas que cuenta la abuela. `wild`: claro del Bosque de Setas de este mundo. */
-export const prologue = (wild: [number, number, number]): Shot[] => [
-  { at: [wild[0] - 7, wild[1] + 1.5, wild[2] + 4], to: [wild[0] + 5, wild[1] + 1.5, wild[2] - 4], z0: 18, z1: 14.5, hour: 22.6, s: 7, text: 'Hay un bosque que no sale en ningún mapa.' },
-  { at: [54, 6.6, 28.4], to: [54.3, 6.6, 27.6], z0: 11.5, z1: 8.5, hour: 18.1, s: 5.6, text: 'Allí, mi mejor amiga y yo quisimos levantar una casa.' },
-  { at: [118, 3.6, 88], to: [118, 3.4, 88.6], z0: 12, z1: 15, hour: 23, s: 5, text: 'Pero una noche… el bosque nos separó.' },
-  { at: [147, 3.2, 98.4], to: [149.5, 3.2, 98.2], z0: 15, z1: 11, hour: 18.7, s: 6.4, text: 'Volví sola. Y nunca se lo conté a nadie.' },
-  { at: [H0.x, 3.6, H0.z], to: [H0.x, 3.2, H0.z], z0: 10.5, z1: 8, hour: 16.5, s: 9, text: 'Ahora te toca a ti.' },
-]
+/** El prólogo: cinco frases de la abuela contadas en once planos cortos. `wild`: claro del Bosque de Setas de este mundo. */
+export const prologue = (wild: [number, number, number]): Shot[] => {
+  const [x, y, z] = wild, cut = (at: P3, to: P3, z0: number, z1: number, s: number, hour: number, text = ''): Shot => ({ at, to, z0, z1, hour, s, text, more: !text })
+  return [
+    cut([x - 16, y + 1.5, z + 6], [x - 1, y + 1.5, z - 1], 21, 14, 2, 22.6, 'Hay un bosque que no sale en ningún mapa.'),
+    cut([x + 4, y + 1.2, z + 3], [x + 2, y + 1.2, z + 1], 8.5, 6.5, 1.7, 22.6),
+    cut([58, 6.8, 31], [54, 6.7, 28], 17, 10, 1.8, 18.1, 'Allí, mi mejor amiga y yo quisimos levantar una casa.'),
+    cut([53, 6.9, 28.8], [53.3, 6.9, 28.6], 5.4, 4.6, 1.5, 18.1),
+    cut([55.4, 6.9, 28.9], [55, 6.9, 28.7], 5.2, 6.4, 1.8, 18.1),
+    cut([119.4, 3.4, 90], [119.6, 3.4, 90.4], 7, 8.5, 1.2, 23, 'Pero una noche… el bosque nos separó.'),
+    cut([119.4, 3.4, 91], [120, 3.4, 92.8], 5.2, 5.8, 1.1, 23),
+    cut([119.5, 3.6, 91], [120.5, 3.6, 92], 13, 19, 1.7, 23),
+    cut([150, 3.2, 97], [147, 3.2, 98], 19, 12, 2, 18.7, 'Volví sola. Y nunca se lo conté a nadie.'),
+    cut([146.6, 3.4, 98], [148.4, 3.4, 98], 5.4, 5, 2.2, 18.7),
+    cut([H0.x + 5, 4, H0.z - 3], [H0.x, 3.5, H0.z], 17, 7.5, 2.7, 16.5, 'Ahora te toca a ti.'),
+  ]
+}
 /** Al encender el faro, alguien responde desde la isla. */
 export const ANSWER: Shot[] = [
   { at: [H.x, 11.5, H.z], to: [H.x, 12.5, H.z], z0: 15, z1: 21, hour: 21.6, s: 6.5, text: '' },
