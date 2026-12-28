@@ -53,6 +53,16 @@ test('el tejado se ajusta a la casa cerrada, con su forma, y no a una abierta', 
   b.add({ id: 'q', k: 'tejado', x: X, z: Z, r: 0, v: 0 }); assert.equal(b.roofing(X + 1, Z).cells.length, 11); const w = b.edge(0, X, Z)!; b.remove(w.id); assert.deepEqual(b.roofing(X + 1, Z), { cells: [[X + 1, Z]], house: false })
 })
 
+test('el tejado se levanta aunque falte alguna pared, pero no en un porche ni a medias', () => {
+  const t = new Terrain(3), k = solids(t), b = new Builds(t, k, pois(t)); let i = 0; const X = SOLAR.x0 + 1, Z = SOLAR.z0 + 1, add = (q: PieceId, x: number, z: number, r = 0) => b.add({ id: `t${i++}`, k: q, x: X + x, z: Z + z, r, v: 0 })
+  for (let n = 0; n < 4; n++) { add('pared', n, 0); add('pared', n, 4); add('pared', 0, n, 1); add('pared', 4, n, 1) }
+  for (let x = 0; x < 4; x++) for (let z = 0; z < 4; z++) if (x + z < 6) add('tejado', x, z)
+  assert.equal(b.roofs().length, 0, 'falta una casilla'); add('tejado', 3, 3); assert.equal(b.roofs()[0].cells.length, 16)
+  b.remove(b.edge(0, X, Z)!.id); b.remove(b.edge(1, X + 4, Z + 2)!.id); assert.equal(b.room(X, Z), null); assert.equal(b.roofs()[0].cells.length, 16, 'con dos huecos también')
+  for (let n = 0; n < 4; n++) for (const e of [b.edge(0, X + n, Z), b.edge(0, X + n, Z + 4), b.edge(1, X, Z + n)]) if (e) b.remove(e.id)
+  assert.equal(b.roofs().length, 0, 'un porche queda plano')
+})
+
 test('un mundo de la versión anterior se conserva; uno futuro o roto se rechaza', () => {
   const w = migrate({ v: 1, seed: 5, id: 'x', name: 'Mío', players: { a: { name: 'V', inv: [{ id: 'junco', n: 3 }, { id: 'semilla', n: 1 }] } }, step: 9 })
   assert.equal(w.v, 5); assert.equal(w.step, 0); assert.deepEqual(w.players.a.inv, [{ id: 'fibra', n: 3 }]); assert.throws(() => migrate({ v: 99, seed: 5 })); assert.throws(() => migrate('roto'))

@@ -14,7 +14,7 @@ export function centerOf(b: Pick<Built, 'k' | 'x' | 'z' | 'r'>): [number, number
 const slotsOf = (b: Pick<Built, 'k' | 'x' | 'z' | 'r'>) => { const p = PIECE[b.k]; return p.layer === 'borde' ? [`b${b.r % 2}:${b.x}:${b.z}`] : cellsOf(b).map(([x, z]) => `${b.k === 'alfombra' ? 'a' : p.layer[0]}:${x}:${z}`) }
 
 /** Lo que cierra una casa. Las vallas y los adornos no sostienen un tejado. */
-const WALLS: PieceId[] = ['pared', 'ventana', 'puerta', 'muro', 'arco'], ROOM = 260
+const WALLS: PieceId[] = ['pared', 'ventana', 'puerta', 'muro', 'arco'], ROOM = 900
 
 /** Todo lo construido, con índice por casilla. Mismo código en servidor y cliente. */
 export class Builds {
@@ -31,12 +31,27 @@ export class Builds {
   /** Las casillas de la casa que rodean las paredes, o null si por algún lado queda abierta. */
   room(x: number, z: number): [number, number][] | null {
     const y = this.y(x, z), seen = new Set([`${x}:${z}`]), L: [number, number][] = [[x, z]], wall = (s: 0 | 1, a: number, b: number) => { const e = this.edge(s, a, b); return !!e && WALLS.includes(e.k) }; if (y === VOID) return null
-    for (let i = 0; i < L.length; i++) { const [a, b] = L[i]; if (L.length > ROOM || Math.abs(this.y(a, b) - y) > 0.01) return null
+    for (let i = 0; i < L.length; i++) { const [a, b] = L[i]; if (L.length > ROOM || Math.abs(this.y(a, b) - y) > 1.1) return null
       for (const [s, p, q, m, n] of [[0, a, b, a, b - 1], [0, a, b + 1, a, b + 1], [1, a, b, a - 1, b], [1, a + 1, b, a + 1, b]] as [0 | 1, number, number, number, number][]) { const k = `${m}:${n}`; if (!seen.has(k) && !wall(s, p, q)) { seen.add(k); L.push([m, n]) } } }
     return L.sort((p, q) => p[0] - q[0] || p[1] - q[1])
   }
   /** Lo que cubre un tejado puesto aquí: toda la casa si está cerrada; si no, una casilla. */
   roofing(x: number, z: number): { cells: [number, number][]; house: boolean } { const r = this.room(x, z); return r ? { cells: r.filter(([a, b]) => !this.at('techo', a, b) && !this.why({ k: 'tejado', x: a, z: b, r: 0 })), house: true } : { cells: this.at('techo', x, z) ? [] : [[x, z]], house: false } }
+  /**
+   * Los tejados terminados: casas cerradas y cubiertas del todo, y también las que tienen algún hueco en las paredes
+   * si casi todo el borde del techo se apoya en una. Lo demás (porches, techos a medias) se queda plano.
+   */
+  roofs(): { id: string; cells: [number, number][] }[] {
+    const out: { id: string; cells: [number, number][] }[] = [], seen = new Set<string>(), wall = (s: 0 | 1, a: number, b: number) => { const e = this.edge(s, a, b); return !!e && WALLS.includes(e.k) }
+    for (const b of this.all.values()) {
+      if (b.k !== 'tejado' || seen.has(`${b.x}:${b.z}`)) continue
+      const r = this.room(b.x, b.z); if (r) { const all = r.every(([x, z]) => this.at('techo', x, z)); for (const [x, z] of r) seen.add(`${x}:${z}`); if (all) out.push({ id: `${r[0]}`, cells: r }); continue }
+      const L: [number, number][] = [[b.x, b.z]]; seen.add(`${b.x}:${b.z}`); let edge = 0, held = 0
+      for (let i = 0; i < L.length; i++) { const [a, c] = L[i]; for (const [s, p, q, m, n] of [[0, a, c, a, c - 1], [0, a, c + 1, a, c + 1], [1, a, c, a - 1, c], [1, a + 1, c, a + 1, c]] as [0 | 1, number, number, number, number][]) { const w = wall(s, p, q), over = this.at('techo', m, n); if (w || !over) { edge++; if (w) held++ } else if (!seen.has(`${m}:${n}`)) { seen.add(`${m}:${n}`); L.push([m, n]) } } }
+      if (L.length >= 4 && held / edge >= 0.7) { L.sort((p, q) => p[0] - q[0] || p[1] - q[1]); out.push({ id: `${L[0]}`, cells: L }) }
+    }
+    return out
+  }
   /** Los trozos de tejado que se quitan juntos. */
   roofOf(b: Built): Built[] { return (this.room(b.x, b.z) ?? [[b.x, b.z]]).map(([x, z]) => this.at('techo', x, z)).filter((q): q is Built => !!q) }
 
@@ -47,6 +62,7 @@ export class Builds {
     if (p.layer === 'borde') { const o: [number, number] = b.r % 2 ? [b.x - 1, b.z] : [b.x, b.z - 1]; if (y0 === VOID && this.y(...o) === VOID) return 'Ahí no hay suelo'; const c = centerOf(b); return this.clash(c[0] - 0.3, c[0] + 0.3, c[1] - 0.3, c[1] + 0.3, true) }
     for (const [x, z] of cells) {
       if (t.height(x, z) === VOID) return 'Ahí no hay suelo'
+      if (p.layer === 'techo') continue // Va apoyado en las paredes: da igual lo que haya debajo
       if (t.type(x, z) === T.agua || t.type(x, z) === T.pena || t.isThin(x, z)) return 'Ahí no aguanta'
       if (Math.abs(this.y(x, z) - y0) > 0.01) return 'El terreno no está llano'
       if (p.layer === 'objeto') { const o = this.edge(0, x, z), q = this.edge(1, x, z); if (cells.length > 1 && ((o && cells.some((c) => c[0] === x && c[1] === z - 1)) || (q && cells.some((c) => c[0] === x - 1 && c[1] === z)))) return 'Hay una pared en medio' }

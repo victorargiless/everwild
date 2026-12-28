@@ -1,6 +1,11 @@
 # Progreso · versión 0.8.2
 
 
+## 0.12.6 — Tejados que se levantan siempre que toca
+
+- Se levantan también con algún hueco en las paredes (si el 70 % del borde del techo se apoya en una), con desniveles pequeños o roca debajo y en casas de hasta 900 casillas.
+- Los porches siguen planos.
+
 ## 0.12.5 — Logo e icono
 
 - Logo propio en píxeles (tools/icono.py): la Brasa en forma de llama con una casa dentro, a dos colores. Icono de pestaña, de móvil y de aplicación, con su manifiesto.

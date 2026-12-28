@@ -48,7 +48,8 @@ export class Construct {
     this.roofDirty = false; if (this.roof) { this.group.remove(this.roof); this.roof.geometry.dispose(); this.roof = null }
     const C = new Map<string, Built>(); for (const b of this.builds.all.values()) if (b.k === 'tejado') C.set(`${b.x}:${b.z}`, b); if (!C.size) return
     const has = (x: number, z: number) => C.has(`${x}:${z}`), G = new Map<string, string>(), up = new Map<string, number>()
-    for (const [k, b] of C) { if (G.has(k)) continue; const r = this.builds.room(b.x, b.z), ok = !!r && r.every(([x, z]) => has(x, z)), id = ok ? `${r![0]}` : ''; if (!ok) { G.set(k, ''); continue } for (const [x, z] of r!) G.set(`${x}:${z}`, id); up.set(id, this.risen.get(id) ?? (this.loaded ? 0 : 1)) }
+    const top = new Map<string, number>(); for (const k of C.keys()) G.set(k, '')
+    for (const { id, cells } of this.builds.roofs()) { for (const [x, z] of cells) G.set(`${x}:${z}`, id); top.set(id, Math.max(...cells.map(([x, z]) => this.builds.y(x, z))) + WALL_H); up.set(id, this.risen.get(id) ?? (this.loaded ? 0 : 1)) }
     this.risen = up; this.loaded = true
     const same = (x: number, z: number, g: string) => G.get(`${x}:${z}`) === g, L = new Map<string, number>(), ks: [string, number, number][] = []
     for (const b of C.values()) { const g = G.get(`${b.x}:${b.z}`)!; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const x = b.x + i, z = b.z + j, k = `${g}|${x}:${z}`; if (!L.has(k)) { L.set(k, g && same(x, z, g) && same(x - 1, z, g) && same(x, z - 1, g) && same(x - 1, z - 1, g) ? 99 : 0); ks.push([g, x, z]) } } }
@@ -56,7 +57,7 @@ export class Construct {
     const g = new Geo(), lift = (id: string) => { const q = (up.get(id) ?? 1) - 1; return 1 + 2.2 * q * q * q + 1.2 * q * q }
     const pt = (x: number, z: number, y: number, id: string) => { const l = L.get(`${id}|${x}:${z}`)!; let ox = 0, oz = 0; if (!l) for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) if (!has(x + a, z + b)) { ox += a ? -1 : 1; oz += b ? -1 : 1 } const f = 0.24; return v3(x + Math.sign(ox) * f, y + 0.17 + (l ? (Math.min(l, 4) * RISE - 0.11) * lift(id) : 0), z + Math.sign(oz) * f) }
     for (const b of C.values()) {
-      const y = this.base(b), c = TONES.tejado![b.v % 4], id = G.get(`${b.x}:${b.z}`)!, A = pt(b.x, b.z + 1, y, id), B = pt(b.x + 1, b.z + 1, y, id), D = pt(b.x + 1, b.z, y, id), E = pt(b.x, b.z, y, id), dn = v3(0, -0.15, 0)
+      const id = G.get(`${b.x}:${b.z}`)!, y = top.get(id) ?? this.base(b), c = TONES.tejado![b.v % 4], A = pt(b.x, b.z + 1, y, id), B = pt(b.x + 1, b.z + 1, y, id), D = pt(b.x + 1, b.z, y, id), E = pt(b.x, b.z, y, id), dn = v3(0, -0.15, 0)
       Math.abs(A.y - D.y) > Math.abs(B.y - E.y) ? /* Las limas van por la diagonal que sube */ (g.tri(A, B, D, c, K.paja), g.tri(A, D, E, c, K.paja)) : (g.tri(A, B, E, c, K.paja), g.tri(B, D, E, c, K.paja))
       for (const [p, q, x, z] of [[A, B, b.x, b.z + 1], [B, D, b.x + 1, b.z], [D, E, b.x, b.z - 1], [E, A, b.x - 1, b.z]] as [THREE.Vector3, THREE.Vector3, number, number][]) if (!has(x, z)) g.quad(p.clone().add(dn), q.clone().add(dn), q, p, [c[0] * 0.55, c[1] * 0.5, c[2] * 0.5], K.madera)
       g.quad(E.clone().add(dn), D.clone().add(dn), B.clone().add(dn), A.clone().add(dn), rgb(96, 60, 46), K.madera)
