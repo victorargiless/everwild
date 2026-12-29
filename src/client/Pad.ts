@@ -1,6 +1,6 @@
 import type { Game } from './Game'
 import { Direct } from './Hid'
-import { get, set, type Panel } from './store'
+import { get, set, toast, type Panel } from './store'
 
 /** Botones de la disposición estándar, que comparten los mandos de Xbox, PlayStation y casi todos los demás. */
 const B = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const
@@ -34,7 +34,7 @@ export class Pad {
   private get kind(): PadKind { return get().settings.buttons ?? 'ps' }
   /** Un toque de vibración, si el mando sabe. */
   buzz(force: number, ms: number) { if (!get().pad) return; const p = this.now() as (Gamepad & { vibrationActuator?: { playEffect(t: string, o: object): Promise<unknown> } }) | null; p?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: force * 0.6 }).catch(() => {}) }
-  private at = -1; readonly direct = new Direct()
+  private asked = false; private at = -1; readonly direct = new Direct()
   /** El mando que se está tocando; si no se toca ninguno, el último. */
   now(): Gamepad | null {
     let L: Gamepad[] = []; try { L = [...navigator.getGamepads()].filter((p): p is Gamepad => !!p?.connected) } catch { /* este navegador no deja */ } if (this.direct.pad) L.push(this.direct.pad)
@@ -83,6 +83,8 @@ export class Pad {
     if (this.learning) { this.was = new Set(Object.keys(B) as Name[]); return }
     const { on, l: [lx, ly], r: [rx, ry] } = this.read(p), hit = (n: Name) => on.has(n) && !this.was.has(n)
     if (on.size || lx || ly || rx || ry) { const k = this.kind; if (get().pad !== k) { set({ pad: k }); document.documentElement.dataset.pad = k } }
+    // Con el mando también hay que encender el sonido. Si el navegador no lo da por bueno, se pide un clic, una sola vez
+    if (on.size && !this.was.size && !this.g.sound.ready) { this.g.sound.start(); if (!this.asked) { this.asked = true; setTimeout(() => { if (!this.g.sound.ready) toast({ kind: 'note', text: 'Haz un clic con el ratón o pulsa una tecla para activar el sonido.' }, 9000) }, 900) } }
     if (get().pad) { const s = get(); s.screen === 'game' && !s.panel ? this.play(hit, on, lx, ly, rx, ry, dt) : s.screen !== 'loading' && this.menu(hit, on, lx, ly, dt) }
     this.was = on
   }
@@ -124,6 +126,8 @@ export class Pad {
     const s = get(), key = this.g.input.onKey; this.stick(s.panel === 'foto' ? lx * 0.9 : 0, s.panel === 'foto' ? ly * 0.9 : 0)
     if (s.panel === 'carta' || s.panel === 'cuaderno') { if (hit('a') || hit('b') || hit('start')) key('KeyE'); return }
     const d = on.has('up') || (ly < -0.6 && s.panel !== 'foto') ? 'up' : on.has('down') || (ly > 0.6 && s.panel !== 'foto') ? 'down' : on.has('left') || (lx < -0.6 && s.panel !== 'foto') ? 'left' : on.has('right') || (lx > 0.6 && s.panel !== 'foto') ? 'right' : ''
+    // Los volúmenes solo con la cruceta: con la palanca es fácil bajarlos sin querer
+    if ((d === 'left' || d === 'right') && !on.has(d) && (document.activeElement as HTMLInputElement | null)?.type === 'range') return
     if (d !== this.dir) { this.dir = d; this.held = 0.38; if (d) this.step(d) } else if (d && (this.held -= dt) <= 0) { this.held = 0.12; this.step(d) }
     const at = document.activeElement as HTMLElement | null; if (!at || at === document.body || !at.isConnected) { const L = this.items(), f = L.find((e) => e.closest('.menu')) ?? L.find((e) => e.classList.contains('go')) ?? L.find((e) => !e.matches('.back')) ?? L[0]; if (f) this.focus(f) }
     if (hit('a')) { const e = document.activeElement as HTMLElement | null; if (e && e !== document.body && !(e instanceof HTMLInputElement)) e.click() }

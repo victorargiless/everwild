@@ -16,6 +16,8 @@ export class Sound {
   constructor(private vol: Volumes) {}
 
   /** El navegador solo deja sonar tras un gesto de la persona. */
+  /** El navegador ya deja sonar. */
+  get ready() { return this.ac?.state === 'running' }
   start() {
     if (this.ac) { void this.ac.resume(); return }
     try { this.ac = new AudioContext() } catch { return }

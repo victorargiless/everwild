@@ -1,6 +1,11 @@
 # Progreso · versión 0.8.2
 
 
+## 0.14.5 — Sonido con mando
+
+- El sonido se enciende también con un botón del mando; antes solo con clic o tecla.
+- Los volúmenes se cambian con la cruceta, no con la palanca.
+
 ## 0.14.4 — Mando: ejes y botones clavados
 
 - Un eje, la cruceta o un botón que llega fijo en un valor ya no cuenta hasta que se mueve de verdad; el centro de las palancas se ajusta solo. Con el Raiju leído directamente, el personaje y los menús se iban hacia abajo.
