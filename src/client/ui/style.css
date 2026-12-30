@@ -243,3 +243,8 @@ body{font-variant-numeric:lining-nums}
 [data-pad] #ui :focus{outline:3px solid var(--amber);outline-offset:3px;border-radius:2px}[data-pad] .menu button:focus{color:var(--amber)}[data-pad] body{cursor:none}
 
 .padbox{border-left:3px solid var(--amber);padding:.1rem 0 .1rem .8rem;margin:.2rem 0 1.1rem;pointer-events:auto}.padbox p{margin:0 0 .3rem}.padbox .row{display:flex;flex-wrap:wrap;gap:0 1.1rem;margin:0}.padbox .row button{color:var(--amber);min-height:36px;padding:0}
+
+.tabs h2{font:400 1.7rem/1 var(--title);margin:auto 0;padding:.2rem 1.1rem;color:#f4d9b4}
+.two.swap{grid-template-columns:1fr 1fr}.kept{background:#3f232d}.swapbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:.8rem 1.3rem 1rem}.swapbar .go{margin:0;width:auto}.swapbar .back{background:#5d3640;color:#f0dcc4;padding:0 1.1rem}
+.things .tool{position:relative}
+@media(max-width:820px){.two.swap{grid-template-columns:1fr}}

@@ -1,7 +1,8 @@
 import { Builds, centerOf, type Built } from '../shared/builds'
-import { costOf, OBRA, PIECE, RECIPES, type Cost, type ObraId, type PieceId } from '../shared/craft'
+import { AT, costOf, OBRA, PIECE, RECIPES, type Cost, type ObraId, type PieceId } from '../shared/craft'
 import { decor, gates, pois, VECINOS, solids, unbuilt, type Decor, type Poi, type Solids } from '../shared/decor'
 import { ITEMS, PACK_SLOTS, type ItemId } from '../shared/items'
+import { CAN, CROP, DRY_H, fits, grown, isWet, REACH_STORE, ripe, ROOMY, WET_H } from '../shared/farm'
 import { clamp } from '../shared/math'
 import { resolve, RUN } from '../shared/movement'
 import { DEFAULT_LOOK, LOOK_N, PROTOCOL, type ClientMsg, type Look, type PlayerState, type ServerMsg, type Stack, type V3, type WorldInfo } from '../shared/protocol'
@@ -18,7 +19,7 @@ import { SAVE_VERSION, type SavedWorld, type SaveStore } from './save'
 
 export interface Conn { send(m: ServerMsg): void; close(): void }
 
-interface Player extends PlayerState { token: string; inv: Stack[]; food: number; clean: number; rest: number; xp: number; st: Stats; bite: number; seat: string; news?: boolean; conn: Conn; last: number; credit: number; chats: number; swing: number }
+interface Player extends PlayerState { token: string; inv: Stack[]; food: number; clean: number; rest: number; water: number; xp: number; st: Stats; bite: number; seat: string; news?: boolean; conn: Conn; last: number; credit: number; chats: number; swing: number }
 
 export const MAX_PLAYERS = 4
 const REACH = 2.6
@@ -51,7 +52,7 @@ export class GameServer {
   private clock = 0
   private snapT = 0
   private saveT = 0
-  private stepT = 0
+  private stepT = 0; private dewT = 0
   private dirty = false
   private chain: Promise<void> = Promise.resolve()
 
@@ -107,7 +108,7 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
     const p: Player = {
       id: Math.random().toString(36).slice(2, 10), token, conn, name: cleanName(hello.name), look: cleanLook(hello.look),
       p: saved ? [...saved.p] : [x, y0, z], yaw: saved?.yaw ?? 0.8, anim: 'idle', lantern: false,
-      inv: saved?.inv ?? [], food: saved?.food ?? 0.8, clean: saved?.clean ?? 1, rest: saved?.rest ?? 0.7, xp: saved?.xp ?? 0, st: { ...NONE, ...saved?.st }, bite: 0, seat: '', last: this.clock, credit: 4, chats: 0, swing: 0,
+      inv: saved?.inv ?? [], food: saved?.food ?? 0.8, clean: saved?.clean ?? 1, rest: saved?.rest ?? 0.7, water: saved?.water ?? 0, xp: saved?.xp ?? 0, st: { ...NONE, ...saved?.st }, bite: 0, seat: '', last: this.clock, credit: 4, chats: 0, swing: 0,
     }
     this.players.set(p.id, p)
     conn.send({ t: 'welcome', me: pub(p), inv: p.inv, vit: vit(p), world: this.info(), players: [...this.players.values()].filter((q) => q !== p).map(pub), fresh: !saved })
@@ -126,7 +127,7 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
     if (!this.players.size) void this.save()
   }
 
-  private remember(p: Player) { this.w.players[p.token] = { name: p.name, look: p.look, p: p.p, yaw: p.yaw, inv: p.inv, food: p.food, clean: p.clean, rest: p.rest, xp: p.xp, st: p.st, seen: Date.now() } }
+  private remember(p: Player) { this.w.players[p.token] = { name: p.name, look: p.look, p: p.p, yaw: p.yaw, inv: p.inv, food: p.food, clean: p.clean, rest: p.rest, water: p.water, xp: p.xp, st: p.st, seen: Date.now() } }
   private cast(m: ServerMsg, except?: string) { for (const p of this.players.values()) if (p.id !== except) p.conn.send(m) }
   private patch(patch: Partial<WorldInfo>, by: string) {
     const { taken: _t, felled: _f, ...rest } = patch
@@ -143,12 +144,16 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
       case 'hit': return this.hit(p, String(m.id))
       case 'obra': return this.obra(p, String(m.id))
       case 'craft': return this.craft(p, String(m.id))
-      case 'eat': { const d = ITEMS[m.id as ItemId]; if (!d?.food || !this.take(p, m.id, 1)) return; p.food = Math.min(1, p.food + d.food); if (d.food > 0.4) this.did.add('comer'); return this.tell(p) }
+      case 'eat': { const d = ITEMS[m.id as ItemId]; if (!d?.food || !this.take(p, m.id, 1)) return; p.food = Math.min(1, p.food + d.food); if (d.rest) p.rest = Math.min(1, p.rest + d.rest); if (d.food > 0.4) this.did.add('comer'); return this.tell(p) }
       case 'build': return this.build(p, m)
       case 'raze': return this.raze(p, String(m.id))
       case 'paint': { const b = this.builds.all.get(String(m.id)); if (!b || !Number.isInteger(m.v) || m.v < 0 || m.v >= (PIECE[b.k].tones ?? 1) || !this.reach(p, b)) return; b.v = m.v; this.dirty = true; return this.cast({ t: 'built', b }) }
       case 'sleep': return this.sleep(p, String(m.id))
       case 'harvest': return this.harvest(p, String(m.id))
+      case 'plant': return this.plant(p, String(m.id), m.crop, !!m.all)
+      case 'water': return this.water(p, String(m.id))
+      case 'fill': return this.fill(p)
+      case 'stow': return this.stow(p, m)
       case 'hunt': return this.hunt(p, +m.id)
       case 'pet': return this.pet(p, +m.id)
       case 'feed': return this.feed(p, +m.id)
@@ -205,7 +210,8 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
     this.w.taken[id] = this.gameHours + 24 * 1.5
     this.dirty = true
     this.cast({ t: 'taken', id, by: p.id })
-    this.xp(p, XP.recoger); this.tell(p, [{ id: item, n }])
+    const seed = (item === 'fibra' && Math.random() < 0.3) || (item === 'flor' && Math.random() < 0.5), got: Stack[] = [{ id: item, n }]; if (seed && this.give(p, 'semilla', 1)) got.push({ id: 'semilla', n: 1 })
+    this.xp(p, XP.recoger); this.tell(p, got)
   }
   /** Suma experiencia y avisa a todos cuando alguien sube de nivel. */
   private xp(p: Player, n: number, did?: keyof Stats, k = 1) { const a = levelOf(p.xp, p.st); p.xp = Math.max(0, p.xp + n); if (did) p.st = { ...p.st, [did]: Math.max(0, p.st[did] + k) }; p.news = true; const b = levelOf(p.xp, p.st); this.dirty = true; if (b > a) this.cast({ t: 'level', id: p.id, name: p.name, level: b }) }
@@ -231,11 +237,11 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
 
   private craft(p: Player, id: string) {
     const r = RECIPES.find((q) => q.id === id); if (!r || this.locked(p, id)) return
-    if (r.at !== 'mano') { const b = this.builds.near(r.at === 'mesa' ? ['mesa'] : ['hoguera', 'chimenea', 'horno'], p.p[0], p.p[2], 4); if (!b) return this.note(p, r.at === 'mesa' ? 'Ponte junto a una mesa de trabajo.' : 'Ponte junto a una hoguera.') }
+    if (r.at !== 'mano' && !this.builds.near(AT[r.at], p.p[0], p.p[2], 4)) return this.note(p, { mesa: 'Ponte junto a una mesa de trabajo.', fuego: 'Ponte junto a una hoguera.', cocina: 'Eso se hace en una cocina de leña.' }[r.at])
     if (ITEMS[r.id].kind === 'herramienta' && this.has(p, r.id)) return this.note(p, 'Ya tienes una.')
-    if (!this.pay(p, r.cost)) return this.note(p, 'Te faltan materiales.')
-    if (!this.give(p, r.id, r.n)) { for (const [k, n] of costOf(r.cost)) this.give(p, k, n); return this.note(p, 'La mochila está llena.') }
-    if (r.at === 'fuego') this.did.add('cocinar'); r.at === 'fuego' ? this.xp(p, XP.cocinar, 'cocinar') : this.xp(p, r.id === 'tablon' ? 2 : XP.fabricar); this.tell(p, [{ id: r.id, n: r.n }], r.id)
+    if (!this.room(p, r.id, r.n)) return this.note(p, 'La mochila está llena.')
+    if (!this.payNear(p, r.cost)) return this.note(p, 'Te faltan materiales.')
+    this.give(p, r.id, r.n); const hot = r.at === 'fuego' || r.at === 'cocina'; if (hot) this.did.add('cocinar'); hot ? this.xp(p, XP.cocinar, 'cocinar') : this.xp(p, r.id === 'tablon' ? 2 : XP.fabricar); this.tell(p, [{ id: r.id, n: r.n }], r.id)
   }
 
   private build(p: Player, m: Extract<ClientMsg, { t: 'build' }>) {
@@ -247,7 +253,7 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
     const why = this.builds.why(b); if (why) return this.note(p, why)
     for (const q of this.players.values()) if (d.solid && d.layer === 'objeto') { const c = centerOf(b); if (Math.hypot(q.p[0] - c[0], q.p[2] - c[1]) < 0.55) return this.note(p, 'Hay alguien ahí.') }
     if (!this.pay(p, d.cost)) return this.note(p, 'Te faltan materiales.')
-    if (d.id === 'bancal' || d.id === 'colmena') b.at = this.gameHours + 24
+    if (d.id === 'bancal' || d.id === 'colmena' || d.id === 'gallinero') b.at = this.gameHours + 24
     this.w.built.push(b); this.builds.add(b); this.dirty = true; this.cast({ t: 'built', b }); this.xp(p, worth(d.cost), 'construir'); this.tell(p)
   }
   /** Un tejado a la medida de la casa. Si no llega el material, cubre lo que puede y dice cuánto falta. */
@@ -268,6 +274,9 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
       if (gone.size) this.xp(p, -worth(PIECE.tejado.cost) * gone.size, 'construir', -gone.size); if (gone.size < L.length) this.note(p, 'La mochila está llena: el resto del tejado se queda puesto.')
       return this.tell(p, [...got].map(([k, n]) => ({ id: k, n })))
     }
+    if (b.store?.length) return this.note(p, 'Hay cosas dentro. Vacíalo antes de quitarlo.')
+    if (b.k === 'secadero' && b.crop) return this.note(p, 'Recoge antes lo que está colgado.')
+    if (b.k === 'huerto' && b.crop) this.give(p, 'semilla', 1)
     this.w.built = this.w.built.filter((q) => q.id !== id); this.builds.remove(id); this.dirty = true; this.cast({ t: 'razed', id }); this.xp(p, -worth(PIECE[b.k].cost), 'construir', -1); this.gift(p, costOf(PIECE[b.k].cost).map(([k, n]) => ({ id: k, n })))
   }
   private sleep(p: Player, id: string) {
@@ -277,9 +286,58 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
     this.cast({ t: 'slept', name: p.name, morning: late })
   }
   private harvest(p: Player, id: string) {
-    const b = this.builds.all.get(id); if (!b || (b.k !== 'bancal' && b.k !== 'colmena') || !this.reach(p, b, 3)) return
+    const b = this.builds.all.get(id); if (!b || !this.reach(p, b, 3)) return
+    if (b.k === 'huerto') return this.reap(p, b); if (b.k === 'secadero') return this.dry(p, b)
+    if (b.k === 'gallinero') { if ((b.at ?? 0) > this.gameHours) return this.note(p, 'Aún no han puesto. Vuelve mañana.'); if (!this.give(p, 'huevo', 3)) return this.note(p, 'La mochila está llena.'); b.at = this.gameHours + 24; this.xp(p, XP.cosechar); this.tell(p, [{ id: 'huevo', n: 3 }]); return this.shown(b) }
+    if (b.k !== 'bancal' && b.k !== 'colmena') return
     if ((b.at ?? 0) > this.gameHours) return this.note(p, b.k === 'colmena' ? 'Las abejas aún están en ello.' : 'Todavía están verdes.')
     b.at = this.gameHours + 48; this.dirty = true; this.cast({ t: 'built', b }); this.xp(p, XP.cosechar); this.gift(p, [b.k === 'colmena' ? { id: 'miel', n: 2 } : { id: 'calabaza', n: 3 }])
+  }
+  private shown(b: Built) { this.dirty = true; this.cast({ t: 'built', b }) }
+  private room(p: Player, id: ItemId, n: number) { const max = ITEMS[id].stack; return p.inv.reduce((s, k) => s + (k.id === id ? max - k.n : 0), 0) + (PACK_SLOTS - p.inv.length) * max >= n }
+  /** Paga con la mochila y, si no llega, con lo guardado cerca. */
+  private payNear(p: Player, c: Cost): boolean {
+    const S = this.builds.stores(p.p[0], p.p[2], REACH_STORE), inv = (id: ItemId) => p.inv.reduce((s, k) => s + (k.id === id ? k.n : 0), 0), L = costOf(c)
+    if (!L.every(([id, n]) => inv(id) + S.reduce((s, b) => s + (b.store!.find((k) => k.id === id)?.n ?? 0), 0) >= n)) return false
+    const hit = new Set<Built>(); for (const [id, n] of L) { const own = Math.min(n, inv(id)); if (own) this.take(p, id, own); let left = n - own; for (const b of S) { const k = b.store!.find((q) => q.id === id); if (!k || !left) continue; const a = Math.min(left, k.n); k.n -= a; left -= a; hit.add(b) } }
+    for (const b of hit) { b.store = b.store!.filter((k) => k.n > 0); this.shown(b) } return true
+  }
+
+  // ───────── Huerto y despensa ─────────
+  private plant(p: Player, id: string, crop: ItemId, all: boolean) {
+    const b = this.builds.all.get(id); if (!b || b.k !== 'huerto' || b.crop || !this.reach(p, b, 3) || !Object.hasOwn(CROP, crop) || this.locked(p, crop)) return
+    let n = 0; for (const q of all ? this.builds.plots(b).filter((k) => !k.crop) : [b]) { if (!this.take(p, 'semilla', 1)) break; q.crop = crop; q.g = 0; q.at = this.gameHours; this.sprinkle(q); this.shown(q); n++ }
+    if (!n) return this.note(p, 'No te quedan semillas. A veces salen al coger fibra o flores.'); this.xp(p, n); this.tell(p)
+  }
+  private soak(b: Built) { b.g = grown(b, this.gameHours); b.at = this.gameHours; b.wet = this.gameHours + WET_H }
+  private water(p: Player, id: string) {
+    const b = this.builds.all.get(id), now = this.gameHours; if (!b || b.k !== 'huerto' || !this.reach(p, b, 3)) return
+    if (!this.has(p, 'regadera')) return this.note(p, 'Hace falta una regadera. Se hace en la mesa de trabajo.')
+    if (p.water <= 0) return this.note(p, 'La regadera está vacía. Llénala en la orilla o en un barril.')
+    let n = 0; for (const [a, c] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const q = this.builds.at('objeto', b.x + a, b.z + c); if (q?.k !== 'huerto' || !q.crop || ripe(q, now) || (q.wet ?? 0) > now + 8 || p.water <= 0) continue; this.soak(q); p.water--; n++; this.shown(q) }
+    if (n) { this.xp(p, 1); this.tell(p) }
+  }
+  private fill(p: Player) { if (!this.has(p, 'regadera') || (!this.shore(p) && !this.builds.near(['barril', 'fuente', 'estanque'], p.p[0], p.p[2], 2.6))) return; p.water = CAN; this.dirty = true; this.tell(p) }
+  /** ¿Lo riega un molinillo? Llega a tres casillas. */
+  private sprinkle(b: Built) { if ((b.wet ?? 0) < this.gameHours + 14 && [...this.builds.all.values()].some((q) => q.k === 'aspersor' && Math.max(Math.abs(q.x - b.x), Math.abs(q.z - b.z)) <= 3)) { this.soak(b); return true } return false }
+  private reap(p: Player, b: Built) {
+    const c = b.crop && CROP[b.crop], now = this.gameHours; if (!c) return
+    if (!ripe(b, now)) return this.note(p, isWet(b, now) ? 'Todavía está verde.' : 'Tiene sed. Riégalo.')
+    const c0 = centerOf(b), n = c.n + (this.builds.near(['espantapajaros'], c0[0], c0[1], 6) ? 1 : 0), seeds = Math.random() < 0.5 ? 2 : 1
+    if (!this.give(p, c.id, n)) return this.note(p, 'La mochila está llena.')
+    delete b.crop; delete b.g; const got: Stack[] = [{ id: c.id, n }]; if (this.give(p, 'semilla', seeds)) got.push({ id: 'semilla', n: seeds }); this.xp(p, XP.cosechar); this.tell(p, got); this.shown(b)
+  }
+  private dry(p: Player, b: Built) {
+    const now = this.gameHours; if (!b.crop) { const n = Math.min(4, p.inv.reduce((s, k) => s + (k.id === 'carne' ? k.n : 0), 0)); if (!n) return this.note(p, 'Trae carne cruda para colgarla.'); this.take(p, 'carne', n); b.crop = 'cecina'; b.g = n; b.at = now + DRY_H; this.tell(p); return this.shown(b) }
+    if ((b.at ?? 0) > now) return this.note(p, `Le faltan unas ${Math.ceil(b.at! - now)} horas.`)
+    if (!this.give(p, 'cecina', b.g ?? 1)) return this.note(p, 'La mochila está llena.'); this.xp(p, XP.cocinar, 'cocinar'); this.tell(p, [{ id: 'cecina', n: b.g ?? 1 }]); delete b.crop; delete b.g; this.shown(b)
+  }
+  private stow(p: Player, m: Extract<ClientMsg, { t: 'stow' }>) {
+    const b = this.builds.all.get(String(m.id)), id = m.item, max = b && ROOMY[b.k]; if (!b || !max || !Object.hasOwn(ITEMS, id) || !Number.isInteger(m.n) || m.n < 1 || !this.reach(p, b, 4)) return
+    const S = (b.store ??= []), k = S.find((q) => q.id === id)
+    if (m.out) { if (!k) return; let n = Math.min(m.n, k.n); while (n > 0 && !this.room(p, id, n)) n--; if (!n) return this.note(p, 'La mochila está llena.'); this.give(p, id, n); k.n -= n; b.store = S.filter((q) => q.n > 0) }
+    else { if (!fits(b.k, id)) return this.note(p, 'Eso no va aquí.'); if (!k && S.length >= max) return this.note(p, 'No cabe nada más.'); const n = Math.min(m.n, 9999 - (k?.n ?? 0), p.inv.reduce((s, q) => s + (q.id === id ? q.n : 0), 0)); if (n < 1) return; this.take(p, id, n); k ? (k.n += n) : S.push({ id, n }) }
+    this.tell(p); this.shown(b)
   }
   private obra(p: Player, id: string) {
     const o = OBRA[id as ObraId]; if (!o || this.w.obras.includes(o.id) || this.w.step < stepIndex(o.from as StepId) || !this.near(p, o.x, this.terrain.height(o.x, o.z), o.z, o.r + 0.8)) return
@@ -427,6 +485,7 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
       for (const d of this.flock) { if (!d.deadTill) { if (ps.some((p) => Math.abs(p.p[0] - d.pos.x) < 60 && Math.abs(p.p[2] - d.pos.z) < 60)) d.tick(dt, ps, this.w.hour) } else if (this.gameHours > d.deadTill && !ps.some((p) => Math.hypot(p.p[0] - d.pos.x, p.p[2] - d.pos.z) < 9)) d.revive() }
       if ((this.wildT += dt) > 0.7) { this.wildT = 0; this.roam() }
       if ((this.stepT += dt) > 0.3) { this.stepT = 0; this.advance() }
+      if ((this.dewT += dt) > 3) { this.dewT = 0; if (this.builds.count('aspersor')) for (const b of this.builds.all.values()) if (b.k === 'huerto' && b.crop && !ripe(b, this.gameHours) && this.sprinkle(b)) this.shown(b) }
       const H = dt / (this.w.dayMinutes * 60) // fracción de día
       for (const p of ps) { const a = [p.food, p.clean, p.rest]; p.food = Math.max(0, p.food - H * 0.75); p.clean = Math.max(0, p.clean - H * 0.42); p.rest = Math.max(0, p.rest - H * 0.6); if ([p.food, p.clean, p.rest].some((v, i) => Math.floor(v * 25) !== Math.floor(a[i] * 25))) this.tell(p) }
       for (const p of ps) if (p.news) this.tell(p)
@@ -462,7 +521,7 @@ HERD.forEach(([k, x, z], n) => this.herd.set(n, new Beast(n, k, x, z, this.scatt
 }
 
 const pub = ({ id, name, look, p, yaw, anim, lantern }: Player): PlayerState => ({ id, name, look, p: p.map((v) => Math.round(v * 1000) / 1000) as V3, yaw: Math.round(yaw * 1000) / 1000, anim, lantern })
-const vit = (p: Player): Vitals => ({ food: p.food, clean: p.clean, rest: p.rest, xp: p.xp, st: p.st })
+const vit = (p: Player): Vitals => ({ food: p.food, clean: p.clean, rest: p.rest, water: p.water, xp: p.xp, st: p.st })
 const worth = (c: Cost) => clamp(costOf(c).reduce((n, [, q]) => n + q, 0), 1, 12)
 const cleanName = (s: unknown) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20) || 'Caminante'
 function cleanLook(l: any): Look {

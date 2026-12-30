@@ -5,7 +5,7 @@ import type { ItemId } from './items'
 import type { Vitals } from './level'
 
 /** Súbelo si cambia el formato de los mensajes: servidor y cliente deben coincidir. */
-export const PROTOCOL = 25
+export const PROTOCOL = 26
 
 export interface Look { skin: number; hair: number; hairStyle: number; cloak: number; tunic: number; beard: number | boolean; build: number; sex: number; face: number
   /** Añadidos después: quien viene de una partida antigua puede no traerlos. */
@@ -47,6 +47,7 @@ export type ClientMsg =
   | { t: 'hunt'; id: number } | { t: 'pet'; id: number } | { t: 'feed'; id: number } | { t: 'mount'; id: number } | { t: 'dismount' } | { t: 'whistle' }
   | { t: 'fish' } | { t: 'loot'; id: string } | { t: 'cave' } | { t: 'wash' } | { t: 'give'; who: string } | { t: 'bell'; id: string } | { t: 'five'; id: string }
   | { t: 'sleep'; id: string } | { t: 'harvest'; id: string }
+  | { t: 'plant'; id: string; crop: ItemId; all: boolean } | { t: 'water'; id: string } | { t: 'fill' } | { t: 'stow'; id: string; item: ItemId; n: number; out: boolean }
   | { t: 'lantern'; on: boolean }
   | { t: 'chat'; text: string }
   | { t: 'look'; look: Look; name: string }

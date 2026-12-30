@@ -1,13 +1,14 @@
 import * as THREE from 'three'
 import { cellsOf, centerOf, WALL_H, type Built, type Builds } from '../../shared/builds'
 import { PIECE, type PieceId } from '../../shared/craft'
+import { isWet, stageOf } from '../../shared/farm'
 import { SOLAR } from '../../shared/decor'
 import { VOID } from '../../shared/terrain'
 import { glowMat, K } from '../render/paint'
 import { BACK, Geo, rgb, v3 } from './geo'
-import { doorLeaf, pieceGeo, TONES } from './pieces'
+import { doorLeaf, pieceGeo, TONES, type Look3 } from './pieces'
 
-interface Item { b: Built; root: THREE.Group; leaf?: THREE.Group; open: number; cut: number; pop: number }
+interface Item { b: Built; st: string; root: THREE.Group; leaf?: THREE.Group; open: number; cut: number; pop: number }
 const RISE = 0.72
 
 /** Dibuja lo construido: piezas, puertas que se abren, tejados a cuatro aguas y vista de interior. */
@@ -27,8 +28,12 @@ export class Construct {
     P.forEach(([x, z], i) => { g.box(x, y, z, 0.14, 0.72, 0.14, W, K.madera, 0.2, 0.03); g.box(x, y + 0.5, z, 0.2, 0.08, 0.2, rgb(214, 80, 60), K.liso, 0.2); const [a, b] = P[(i + 1) % 4]; let o = v3(x, y + 0.56, z); for (let k = 1; k <= 8; k++) { const f = k / 8, n = v3(x + (a - x) * f, y + 0.56 - Math.sin(f * Math.PI) * 0.17, z + (b - z) * f); g.beam(o, n, 0.045, 0.045, R, K.liso); o = n } })
     this.rope = new THREE.Mesh(g.build(), solid); this.rope.castShadow = true; this.group.add(this.rope)
   }
-  private geo(k: PieceId, v: number) { const key = `${k}${v}`; let q = this.cache.get(key); if (!q) { const g = new Geo(), s = new Geo(); pieceGeo(k, v, g, s); q = [g.p.length ? g.build() : null, s.p.length ? s.build() : null]; this.cache.set(key, q) } return q }
-  private model(k: PieceId, v: number, m1: THREE.Material, m2: THREE.Material | null, cast = true) { const o = new THREE.Group(), [a, b] = this.geo(k, v); if (a) { const m = new THREE.Mesh(a, m1); m.castShadow = m.receiveShadow = cast; o.add(m) } if (b && m2) { const m = new THREE.Mesh(b, m2); m.castShadow = m.receiveShadow = cast; o.add(m) } return o }
+  /** Hora del mundo: con ella se ve crecer el huerto. */
+  now = 0; private growT = 0
+  private state(b: Built) { return b.k === 'huerto' ? { crop: b.crop, stage: stageOf(b, this.now), wet: isWet(b, this.now) } : b.k === 'secadero' ? { crop: b.crop, stage: (b.at ?? 0) <= this.now ? 3 : 0, wet: false } : undefined }
+  private stamp(b: Built) { const q = this.state(b); return q ? `${q.crop ?? ''}:${q.stage}:${+q.wet}` : '' }
+  private geo(k: PieceId, v: number, st?: Look3) { const key = `${k}${v}${st ? `:${st.crop}:${st.stage}:${+st.wet}` : ''}`; let q = this.cache.get(key); if (!q) { const g = new Geo(), s = new Geo(); pieceGeo(k, v, g, s, st); q = [g.p.length ? g.build() : null, s.p.length ? s.build() : null]; this.cache.set(key, q) } return q }
+  private model(k: PieceId, v: number, m1: THREE.Material, m2: THREE.Material | null, cast = true, st?: Look3) { const o = new THREE.Group(), [a, b] = this.geo(k, v, st); if (a) { const m = new THREE.Mesh(a, m1); m.castShadow = m.receiveShadow = cast; o.add(m) } if (b && m2) { const m = new THREE.Mesh(b, m2); m.castShadow = m.receiveShadow = cast; o.add(m) } return o }
   private base(b: Pick<Built, 'k' | 'x' | 'z' | 'r'>) { const p = PIECE[b.k]; const y = Math.max(this.builds.y(b.x, b.z), p.layer === 'borde' ? this.builds.y(b.x - (b.r % 2), b.z - (b.r % 2 ? 0 : 1)) : VOID); return p.layer === 'techo' ? y + WALL_H : p.layer === 'objeto' && b.k !== 'cuadro' && this.builds.at('suelo', b.x, b.z) ? y + 0.07 : y }
   private rot(b: Pick<Built, 'k' | 'r'>) { return PIECE[b.k].layer === 'borde' ? (b.r % 2 ? Math.PI / 2 : 0) : (-b.r * Math.PI) / 2 }
 
@@ -36,7 +41,7 @@ export class Construct {
   put(b: Built, fresh = true) {
     this.drop(b.id); if (PIECE[b.k].layer === 'techo') { this.roofDirty = true; return }
     if (PIECE[b.k].layer === 'borde') this.roofDirty = true
-    const [x, z] = centerOf(b), root = this.model(b.k, b.v, this.solid, this.leaf), it: Item = { b, root, open: 0, cut: 1, pop: fresh ? 0 : 1 }
+    const [x, z] = centerOf(b), root = this.model(b.k, b.v, this.solid, this.leaf, true, this.state(b)), it: Item = { b, st: this.stamp(b), root, open: 0, cut: 1, pop: fresh ? 0 : 1 }
     root.position.set(x, this.base(b), z); root.rotation.y = this.rot(b)
     if (b.k === 'puerta') { const g = new Geo(); doorLeaf(b.v, g); const m = new THREE.Mesh(g.build(), this.solid); m.castShadow = m.receiveShadow = true; it.leaf = new THREE.Group(); it.leaf.position.set(-0.38, 0, 0); it.leaf.add(m); root.add(it.leaf) }
     this.group.add(root); this.items.set(b.id, it)
@@ -69,6 +74,7 @@ export class Construct {
     for (const [k, t] of this.risen) if (t < 1) { this.risen.set(k, Math.min(1, t + dt * 1.7)); this.roofDirty = true }
     if (this.roofDirty) this.raise(); this.rope.visible = needRope
     this.inside = !!this.builds.at('techo', Math.floor(p.x), Math.floor(p.z)); const see = this.inside || hideRoof || this.bare; this.bare = false; if (this.roof) this.roof.visible = !see
+    if ((this.growT += dt) > 0.6) { this.growT = 0; for (const i of [...this.items.values()]) if ((i.b.k === 'huerto' || i.b.k === 'secadero') && this.stamp(i.b) !== i.st) this.put(i.b, false) }
     const e = 1 - Math.exp(-dt * 10)
     for (const i of this.items.values()) {
       const r = i.root.position
@@ -86,7 +92,7 @@ export class Construct {
   }
   /** Marca en rojo la pieza que se va a quitar. */
   mark(b: Built | null, cells: [number, number][] = []) { this.bare = cells.length > 1; this.preview(b, false, cells.length > 1 ? cells : []) }
-  emitters() { const out: { p: THREE.Vector3; c: number; i: number; d: number }[] = []; for (const { b, root: { position: r } } of this.items.values()) { if (b.k === 'hoguera') out.push({ p: v3(r.x, r.y + 0.7, r.z), c: 0xff8a35, i: 6, d: 9 }); else if (b.k === 'antorcha') out.push({ p: v3(r.x, r.y + 1.7, r.z), c: 0xffa04a, i: 11, d: 11 }); else if (b.k === 'horno') out.push({ p: v3(r.x, r.y + 0.6, r.z + 0.6), c: 0xff8a35, i: 5, d: 7 }); else if (b.k === 'setaluz') out.push({ p: v3(r.x, r.y + 1.1, r.z), c: 0x7dffc4, i: 5, d: 7 }); else if (b.k === 'farolambar') out.push({ p: v3(r.x, r.y + 1.7, r.z), c: 0xffa53a, i: 7, d: 8 }); else if (b.k === 'concha') out.push({ p: v3(r.x, r.y + 0.8, r.z), c: 0xcfd6ff, i: 3.5, d: 6 }); else if (b.k === 'farol') out.push({ p: v3(r.x, r.y + 2, r.z), c: 0xffc474, i: 8, d: 8.5 }); else if (b.k === 'lampara') out.push({ p: v3(r.x, r.y + 1.3, r.z), c: 0xffc88a, i: 5, d: 7 }); else if (b.k === 'chimenea') out.push({ p: v3(r.x, r.y + 0.6, r.z), c: 0xff9440, i: 5, d: 7 }) } return out }
+  emitters() { const out: { p: THREE.Vector3; c: number; i: number; d: number }[] = []; for (const { b, root: { position: r } } of this.items.values()) { if (b.k === 'hoguera') out.push({ p: v3(r.x, r.y + 0.7, r.z), c: 0xff8a35, i: 6, d: 9 }); else if (b.k === 'antorcha') out.push({ p: v3(r.x, r.y + 1.7, r.z), c: 0xffa04a, i: 11, d: 11 }); else if (b.k === 'horno') out.push({ p: v3(r.x, r.y + 0.6, r.z + 0.6), c: 0xff8a35, i: 5, d: 7 }); else if (b.k === 'cocina') out.push({ p: v3(r.x, r.y + 0.8, r.z + 0.5), c: 0xff9440, i: 4, d: 6 }); else if (b.k === 'setaluz') out.push({ p: v3(r.x, r.y + 1.1, r.z), c: 0x7dffc4, i: 5, d: 7 }); else if (b.k === 'farolambar') out.push({ p: v3(r.x, r.y + 1.7, r.z), c: 0xffa53a, i: 7, d: 8 }); else if (b.k === 'concha') out.push({ p: v3(r.x, r.y + 0.8, r.z), c: 0xcfd6ff, i: 3.5, d: 6 }); else if (b.k === 'farol') out.push({ p: v3(r.x, r.y + 2, r.z), c: 0xffc474, i: 8, d: 8.5 }); else if (b.k === 'lampara') out.push({ p: v3(r.x, r.y + 1.3, r.z), c: 0xffc88a, i: 5, d: 7 }); else if (b.k === 'chimenea') out.push({ p: v3(r.x, r.y + 0.6, r.z), c: 0xff9440, i: 5, d: 7 }) } return out }
   fires() { return [...this.items.values()].filter((i) => i.b.k === 'hoguera').map((i) => i.root.position) }
   /** Pieza que hay bajo un punto. */
   pick(x: number, z: number, roof: boolean): Built | null { const X = Math.floor(x), Z = Math.floor(z), B = this.builds, fx = x - X, fz = z - Z, d: [number, Built | undefined][] = [[fz, B.edge(0, X, Z)], [1 - fz, B.edge(0, X, Z + 1)], [fx, B.edge(1, X, Z)], [1 - fx, B.edge(1, X + 1, Z)]]; d.sort((a, b) => a[0] - b[0]); const e = d.find((q) => q[1] && q[0] < 0.3)?.[1]; return (roof ? B.at('techo', X, Z) : null) ?? e ?? B.at('objeto', X, Z) ?? B.at('alfombra', X, Z) ?? B.at('suelo', X, Z) ?? null }

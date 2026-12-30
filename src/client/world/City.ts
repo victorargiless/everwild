@@ -20,7 +20,7 @@ const tint = (c: C3, k: number): C3 => [c[0] * k, c[1] * k, c[2] * k]
 const LEAF: C3[] = [rgb(196, 214, 98), rgb(178, 208, 104), rgb(214, 220, 104), rgb(156, 196, 106)], FALL: C3[] = [rgb(226, 150, 70), rgb(214, 116, 66)], GRASS = rgb(176, 192, 84)
 
 /** Trozo de mundo de 32 m: solo se dibuja si entra en cuadro. */
-interface Tile { g: Geo; s: Geo; p: Geo; body?: THREE.Mesh; crown?: THREE.Mesh; picks?: THREE.Mesh; keepG: Float32Array; keepS: Float32Array; keepP: Float32Array; items: Map<string, [number, number]>; ids: string[] }
+interface Tile { g: Geo; s: Geo; p: Geo; body?: THREE.Mesh; crown?: THREE.Mesh; picks?: THREE.Mesh; keepG: Float32Array; keepS: Float32Array; keepP: Float32Array; items: Map<string, [number, number]>; ids: string[]; tufts?: Map<string, number[]> }
 
 /** Toda la ciudad, levantada por código sobre el mapa compartido. */
 export class City {
@@ -56,7 +56,7 @@ this.decks(g); this.landmarks(g, s)
     for (const d of P ? P.decor : this.local.get(key) ?? []) { const a = q.g.p.length, b = q.s.p.length; this.prop(q.g, q.s, this.real ? { ...d, y: d.y + this.ground(d.x, d.z) - this.t.height(d.x, d.z) } : d); if (thing(d)) { this.span.set(d.id, [a, q.g.p.length, b, q.s.p.length, q]); this.things.set(d.id, d); q.ids.push(d.id) } }
     this.greenery(cx, cz); this.pickables(q, P ? P.props : this.scatter.near(x0 + C / 2, z0 + C / 2, C / 2 + 0.01).filter((o) => o.id[0] === 'p' && Math.floor(o.x / C) === cx && Math.floor(o.z / C) === cz)); this.cur = null
     const mk = (geo: Geo, m: THREE.Material): [THREE.Mesh | undefined, Float32Array] => { if (!geo.p.length) return [undefined, new Float32Array()]; const o = this.add(geo, m); o.geometry.computeBoundingSphere(); o.frustumCulled = true; return [o, (o.geometry.attributes.position.array as Float32Array).slice()] }
-    ;[q.body, q.keepG] = mk(q.g, this.solid); [q.crown, q.keepS] = mk(q.s, this.leaf); [q.picks, q.keepP] = mk(q.p, this.leaf); q.g = q.s = q.p = null!
+    ;[q.body, q.keepG] = mk(q.g, this.solid); [q.crown, q.keepS] = mk(q.s, this.leaf); [q.picks, q.keepP] = mk(q.p, this.leaf); q.g = q.s = q.p = null!; for (const c of this.mown) { const [x, z] = c.split(':').map(Number); if (Math.floor(x / C) === cx && Math.floor(z / C) === cz) this.cut(q, c, true) }
     for (const id of q.ids) if (this.gone.has(id)) { this.gone.delete(id); this.fell(id, false) } this.showPicks(q)
   }
   private unload(key: string) { const q = this.tiles.get(key)!; this.tiles.delete(key); this.glows.delete(key); for (const m of [q.body, q.crown, q.picks]) if (m) { this.group.remove(m); m.geometry.dispose() } for (const id of q.ids) { this.span.delete(id); if (id[0] === 'w') this.things.delete(id); const st = this.stumps.get(id); if (st) { this.group.remove(st); st.geometry.dispose(); this.stumps.delete(id) } } }
@@ -362,6 +362,17 @@ this.decks(g); this.landmarks(g, s)
   // ───────── Talar y picar ─────────
   shake(id: string) { const d = this.things.get(id); if (d) U.uHit.value.set(d.x, d.z, U.uTime.value, d.kind === 'olmo' ? 1.5 : 0.9) }
 private hide(id: string, off: boolean) { const q = this.span.get(id); if (!q) return; const t = q[4]; for (const [m, keep, a, b] of [[t.body, t.keepG, q[0], q[1]], [t.crown, t.keepS, q[2], q[3]]] as const) { if (b <= a || !m) continue; const at = m.geometry.attributes.position as THREE.BufferAttribute, arr = at.array as Float32Array; off ? arr.fill(-99, a, b) : arr.set(keep.subarray(a, b), a); at.addUpdateRange(a, b - a); at.needsUpdate = true } }
+  // La hierba no asoma por el suelo de una casa ni entre lo plantado
+  private mown = new Set<string>()
+  private cut(q: Tile, cell: string, off: boolean) {
+    if (!q.crown) return; const G = q.crown.geometry.attributes, K = G.aK.array
+    if (!q.tufts) { q.tufts = new Map(); for (let i = 0; i < K.length; i += 6) if (K[i] === 1) { const k = `${Math.floor((q.keepS[i * 3] + q.keepS[i * 3 + 3]) / 2)}:${Math.floor((q.keepS[i * 3 + 2] + q.keepS[i * 3 + 5]) / 2)}`, L = q.tufts.get(k); L ? L.push(i * 3) : q.tufts.set(k, [i * 3]) } }
+    const at = G.position as THREE.BufferAttribute, arr = at.array as Float32Array; for (const a of q.tufts.get(cell) ?? []) { off ? arr.fill(-99, a, a + 18) : arr.set(q.keepS.subarray(a, a + 18), a); at.addUpdateRange(a, 18); at.needsUpdate = true }
+  }
+  mow(cells: Set<string>) {
+    const go = (c: string, off: boolean) => { const [x, z] = c.split(':').map(Number), q = this.tiles.get(`${Math.floor(x / C)}:${Math.floor(z / C)}`); if (q) this.cut(q, c, off) }
+    for (const c of this.mown) if (!cells.has(c)) go(c, false); for (const c of cells) if (!this.mown.has(c)) go(c, true); this.mown = cells
+  }
   setFelled(ids: string[]) { for (const id of [...this.gone]) if (!ids.includes(id)) this.back(id); for (const id of ids) this.fell(id, false) }
   fell(id: string, show: boolean, from?: THREE.Vector3) {
     if (this.gone.has(id)) return; this.gone.add(id); const d = this.things.get(id), q = this.span.get(id); if (!d || !q) return

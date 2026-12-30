@@ -21,6 +21,7 @@ type Key = ItemId | PieceId
 /** Nivel en que se abre cada cosa. Si la historia la pide antes, se abre entonces: nunca se queda nadie atascado. */
 export const UNLOCK: Partial<Record<Key, [number, StepId?]>> = {
   mesa: [2, 'taller'], tablon: [2, 'taller'], tela: [2, 'taller'], lanza: [2, 'cazar'], banco: [2], bancal: [2],
+  huerto: [2, 'taller'], regadera: [2, 'taller'], zanahoria: [2, 'taller'], patata: [2, 'taller'], patataasada: [2], baul: [3], despensa: [3], barril: [3], calabaza: [3], secadero: [3], espantapajaros: [4], tomate: [4], trigo: [4], harina: [4], cocina: [5], ensalada: [5], queso: [5], gallinero: [5], tortilla: [5], maiz: [6], mazorca: [6], puchero: [6], fresa: [7], mermelada: [7], pizza: [7], tarta: [8], aspersor: [9],
   farol: [3], maceta: [3], cana: [3, 'cazar'], pescadoasado: [3, 'cazar'], carneasada: [2, 'cazar'], sopa: [3],
   pico: [4, 'casa'], suelo: [4, 'casa'], pared: [4, 'casa'], ventana: [4, 'casa'], puerta: [4, 'casa'], tejado: [4, 'casa'],
   cama: [5, 'hogar'], comedor: [5, 'hogar'], silla: [5, 'hogar'], lampara: [5, 'hogar'], cuadro: [5, 'cuadro'], tina: [6], estante: [6], alfombra: [6], estofado: [6],
@@ -30,4 +31,4 @@ export const unlockLevel = (k: Key) => UNLOCK[k]?.[0] ?? 1
 export function unlocked(k: Key, level: number, step: number) { const u = UNLOCK[k]; return !u || level >= u[0] || (!!u[1] && step >= stepIndex(u[1])) }
 export const opensAt = (l: number) => (Object.entries(UNLOCK) as [Key, [number]][]).filter(([, u]) => u[0] === l).map(([k]) => k)
 
-export interface Vitals { food: number; clean: number; rest: number; xp: number; st: Stats }
+export interface Vitals { food: number; clean: number; rest: number; xp: number; st: Stats; /** Agua que queda en la regadera. */ water: number }

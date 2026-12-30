@@ -1,10 +1,16 @@
 import { PIECE, type Piece, type PieceId } from './craft'
+import type { ItemId } from './items'
+import type { Stack } from './protocol'
 import { nearDiscs } from './movement'
 import { SOLAR, type Box, type Poi, type Solids } from './decor'
 import { T, VOID, type Terrain } from './terrain'
 
 /** Una pieza colocada. x, z: casilla. r: cuarto de vuelta. En los bordes, r par = lado norte; impar = lado oeste. */
-export interface Built { id: string; k: PieceId; x: number; z: number; r: number; v: number; by?: string; at?: number }
+export interface Built { id: string; k: PieceId; x: number; z: number; r: number; v: number; by?: string; at?: number
+  /** Huerto: qué crece, horas crecidas y hasta cuándo está mojado. En el secadero, qué cuelga y cuánto. */
+  crop?: ItemId; g?: number; wet?: number
+  /** Lo guardado en una despensa o un baúl. */
+  store?: Stack[] }
 export const WALL_H = 2.2
 
 export function cellsOf(b: Pick<Built, 'k' | 'x' | 'z' | 'r'>): [number, number][] { const p = PIECE[b.k], w = p.w ?? 1, d = p.d ?? 1, [W, D] = b.r % 2 ? [d, w] : [w, d], out: [number, number][] = []; for (let i = 0; i < W; i++) for (let j = 0; j < D; j++) out.push([b.x + i, b.z + j]); return out }
@@ -92,6 +98,10 @@ export class Builds {
     this.s.extra = out; this.s.rev++
   }
   near(k: PieceId[], x: number, z: number, r: number): Built | undefined { let best: Built | undefined, d = r; for (const b of this.all.values()) if (k.includes(b.k)) { const c = centerOf(b), q = Math.hypot(c[0] - x, c[1] - z); if (q < d) { d = q; best = b } } return best }
+  /** Las casillas de huerto pegadas a esta, de cerca a lejos. */
+  plots(b: Built): Built[] { const L = [b], seen = new Set([b.id]); for (let i = 0; i < L.length && L.length < 60; i++) for (const [a, c] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const q = this.at('objeto', L[i].x + a, L[i].z + c); if (q?.k === 'huerto' && !seen.has(q.id)) { seen.add(q.id); L.push(q) } } return L }
+  /** Despensas y baúles a mano. */
+  stores(x: number, z: number, r: number): Built[] { return [...this.all.values()].filter((b) => { if (!b.store?.length) return false; const c = centerOf(b); return Math.hypot(c[0] - x, c[1] - z) < r }) }
   count(k: PieceId | PieceId[], solar = false) { const K = Array.isArray(k) ? k : [k]; let n = 0; for (const b of this.all.values()) if (K.includes(b.k) && (!solar || inSolar(b))) n++; return n }
 }
 /** ¿Está en el solar de Vera? Los bordes del perímetro también cuentan. */

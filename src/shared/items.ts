@@ -1,6 +1,6 @@
-export type ItemId = 'rama' | 'piedra' | 'fibra' | 'madera' | 'tablon' | 'tela' | 'resina' | 'baya' | 'seta' | 'flor' | 'calabaza' | 'asado' | 'sopa' | 'hacha' | 'pico' | 'picofino' | 'hierro' | 'castana' | 'castanasada' | 'miel' | 'lirio' | 'arcilla' | 'espora' | 'flornieve' | 'fosil' | 'tuna' | 'arandano' | 'ambar' | 'trigo' | 'pan' | 'perla' | 'trufa' | 'pina' | 'pinones' | 'dibujo' | 'lanza' | 'cana' | 'carne' | 'pescado' | 'leche' | 'cuero' | 'carneasada' | 'pescadoasado' | 'estofado' | 'abrigo' | 'cristal' | 'hachafina' | 'lazo'
+export type ItemId = 'rama' | 'piedra' | 'fibra' | 'madera' | 'tablon' | 'tela' | 'resina' | 'baya' | 'seta' | 'flor' | 'calabaza' | 'asado' | 'sopa' | 'hacha' | 'pico' | 'picofino' | 'hierro' | 'castana' | 'castanasada' | 'miel' | 'lirio' | 'arcilla' | 'espora' | 'flornieve' | 'fosil' | 'semilla' | 'regadera' | 'zanahoria' | 'patata' | 'tomate' | 'maiz' | 'fresa' | 'huevo' | 'harina' | 'queso' | 'cecina' | 'patataasada' | 'mazorca' | 'tortilla' | 'ensalada' | 'mermelada' | 'puchero' | 'pizza' | 'tarta' | 'tuna' | 'arandano' | 'ambar' | 'trigo' | 'pan' | 'perla' | 'trufa' | 'pina' | 'pinones' | 'dibujo' | 'lanza' | 'cana' | 'carne' | 'pescado' | 'leche' | 'cuero' | 'carneasada' | 'pescadoasado' | 'estofado' | 'abrigo' | 'cristal' | 'hachafina' | 'lazo'
 export type ItemKind = 'recurso' | 'comida' | 'herramienta' | 'recuerdo'
-export interface ItemDef { id: ItemId; name: string; kind: ItemKind; note: string; from: string; stack: number; food?: number }
+export interface ItemDef { id: ItemId; name: string; kind: ItemKind; note: string; from: string; stack: number; food?: number; /** Cuánto descansa, además de llenar. */ rest?: number }
 
 const I = (id: ItemId, name: string, kind: ItemKind, note: string, from: string, food?: number): ItemDef => ({ id, name, kind, note, from, stack: kind === 'herramienta' || kind === 'recuerdo' ? 1 : 99, food })
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -14,7 +14,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   flor: I('flor', 'Flor', 'recurso', 'Para macetas. Alegran cualquier sitio.', 'En los bordes de la hierba'),
   baya: I('baya', 'Bayas', 'comida', 'Quitan el hambre un rato.', 'Matas de los bordes', 0.18),
   seta: I('seta', 'Seta', 'comida', 'Cruda alimenta poco. Mejor al fuego.', 'Bajo los olmos', 0.08),
-  calabaza: I('calabaza', 'Calabaza', 'comida', 'Para hacer sopa en la hoguera.', 'En los bancales que construyas', 0.12),
+  calabaza: I('calabaza', 'Calabaza', 'comida', 'Para hacer sopa en la hoguera.', 'En tu huerto y en los bancales', 0.12),
   asado: I('asado', 'Setas asadas', 'comida', 'Calientes y crujientes.', 'Dos setas en la hoguera', 0.45),
   sopa: I('sopa', 'Sopa de calabaza', 'comida', 'La receta de Tila. Llena de verdad.', 'Calabaza y seta en la hoguera', 0.9),
   hacha: I('hacha', 'Hacha', 'herramienta', 'Acércate a un olmo y pulsa E varias veces.', 'Se fabrica a mano'),
@@ -35,7 +35,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   tuna: I('tuna', 'Higos chumbos', 'comida', 'Pinchan por fuera y son dulces por dentro.', 'Solo en El Cañón Rojo', 0.3),
   arandano: I('arandano', 'Arándanos helados', 'comida', 'Crujen al morderlos. Dejan la lengua azul.', 'Solo en las Tierras Blancas', 0.26),
   ambar: I('ambar', 'Ámbar', 'recurso', 'Hay un mosquito dentro. Lleva ahí un buen rato.', 'Raro. Solo en el Bosque de las Castañas'),
-  trigo: I('trigo', 'Trigo', 'recurso', 'Tres espigas dan para un pan.', 'Solo en Las Praderas'),
+  trigo: I('trigo', 'Trigo', 'recurso', 'Tres espigas dan para un pan.', 'En Las Praderas, o en tu huerto'),
   pan: I('pan', 'Pan', 'comida', 'Recién hecho. No va a durar mucho.', 'Tres de trigo en la hoguera', 0.75),
   perla: I('perla', 'Perla', 'recurso', 'Redonda como la luna y casi igual de blanca.', 'Rara. Solo en las orillas de Los Mil Lagos'),
   trufa: I('trufa', 'Trufa', 'comida', 'Fea y carísima. Huele a bosque entero.', 'Rara. Solo en el Bosque de Setas', 0.5),
@@ -51,7 +51,26 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   carneasada: I('carneasada', 'Carne asada', 'comida', 'Una cena de verdad.', 'Carne en la hoguera', 0.55),
   pescadoasado: I('pescadoasado', 'Pescado asado', 'comida', 'Con la piel crujiente.', 'Pescado en la hoguera', 0.5),
   estofado: I('estofado', 'Estofado', 'comida', 'Carne, calabaza y seta. No hay hambre que lo aguante.', 'En la hoguera', 1),
+  semilla: I('semilla', 'Semillas', 'recurso', 'Una mezcla de todo. Tú decides qué plantar.', 'A veces salen al coger fibra o flores. Al cosechar, siempre'),
+  regadera: I('regadera', 'Regadera', 'herramienta', 'Llénala en la orilla o en un barril. Da para doce casillas.', 'Se fabrica en la mesa de trabajo'),
+  zanahoria: I('zanahoria', 'Zanahoria', 'comida', 'Cruje. Cruda ya está buena.', 'En tu huerto', 0.16),
+  patata: I('patata', 'Patata', 'comida', 'Cruda, mejor no. Asada, siempre.', 'En tu huerto', 0.04),
+  tomate: I('tomate', 'Tomate', 'comida', 'Huele a verano.', 'En tu huerto', 0.16),
+  maiz: I('maiz', 'Maíz', 'comida', 'Más alto que algunas personas.', 'En tu huerto', 0.12),
+  fresa: I('fresa', 'Fresas', 'comida', 'Es difícil llegar a casa con todas.', 'En tu huerto', 0.18),
+  huevo: I('huevo', 'Huevo', 'comida', 'Todavía está templado.', 'En el gallinero', 0.08),
+  harina: I('harina', 'Harina', 'recurso', 'Para pizza y tarta. Mancha todo.', 'Del trigo, en la mesa de trabajo'),
+  queso: I('queso', 'Queso', 'comida', 'De cabra. Pica un poco.', 'De la leche, en la cocina', 0.45),
+  cecina: I('cecina', 'Cecina', 'comida', 'Carne seca, para viajes largos. No hace falta fuego.', 'Carne en el secadero, un día', 0.6),
+  patataasada: I('patataasada', 'Patatas asadas', 'comida', 'Con la piel quemada por un lado.', 'Dos patatas al fuego', 0.5),
+  mazorca: I('mazorca', 'Mazorca asada', 'comida', 'Se come con las dos manos.', 'Maíz al fuego', 0.4),
+  tortilla: I('tortilla', 'Tortilla de patatas', 'comida', 'Con o sin cebolla. Aquí, sin.', 'En la cocina', 0.85),
+  ensalada: I('ensalada', 'Ensalada', 'comida', 'Fresca, del huerto al plato.', 'En la cocina', 0.55),
+  mermelada: I('mermelada', 'Mermelada', 'comida', 'Un bote entero, y dura.', 'En la cocina', 0.5),
+  puchero: { ...I('puchero', 'Puchero', 'comida', 'Llena del todo y quita un poco de sueño.', 'En la cocina', 1), rest: 0.2 },
+  pizza: I('pizza', 'Pizza', 'comida', 'Redonda, más o menos.', 'En la cocina', 1),
+  tarta: { ...I('tarta', 'Tarta de fresas', 'comida', 'Para celebrar algo. Quita bastante el sueño.', 'En la cocina', 0.9), rest: 0.4 },
   dibujo: I('dibujo', 'El dibujo', 'recuerdo', 'Una casa, dos amigas y una luz enorme.', 'En la caja de Vera, bajo el árbol grande'),
 }
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[]
-export const PACK_SLOTS = 32
+export const PACK_SLOTS = 40

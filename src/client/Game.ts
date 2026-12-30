@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { Builds, centerOf, type Built } from '../shared/builds'
-import { OBRAS, PIECE, type ObraId, type PieceId } from '../shared/craft'
+import { Builds, cellsOf, centerOf, type Built } from '../shared/builds'
+import { AT, OBRAS, PIECE, type ObraId, type PieceId } from '../shared/craft'
 import { gates, pois, SOLAR, solids, unbuilt, type Poi, type Solids, VECINOS } from '../shared/decor'
 import { ITEMS, type ItemId } from '../shared/items'
+import { CAN, CROP, grown, isWet, REACH_STORE, ripe } from '../shared/farm'
 import { clamp, damp, lerp, lerpAngle, smooth } from '../shared/math'
 import { groundAt, resolve, travel, RUN, STEP, WALK } from '../shared/movement'
 import type { Anim, CreatureState, Look, PlayerState, ServerMsg, V3, WorldInfo } from '../shared/protocol'
@@ -189,7 +190,7 @@ export class Game {
   quit() {
     this.blow = null; this.mounted = this.behind = null; this.seat = null; this.fishing = null; this.link?.close(); this.link = null; this.world = null; this.story.reset()
     for (const r of this.remotes.values()) this.scene.remove(r.body.root); this.remotes.clear(); for (const b of this.beasts.values()) this.scene.remove(b.body.root); this.beasts.clear()
-    this.view.taken = new Set(); this.view.dirty = true; this.photo.on = false; this.lantern = false; this.wakeR = 0; U.uWake.value.set(0, 0, 0, 0); this.hour = 9.5; this.builds.set([]); this.construct.sync([]); this.view.city.setFelled([]);
+    this.view.taken = new Set(); this.view.dirty = true; this.photo.on = false; this.lantern = false; this.wakeR = 0; U.uWake.value.set(0, 0, 0, 0); this.hour = 9.5; this.builds.set([]); this.construct.sync([]); this.mow(); this.view.city.setFelled([]);
     set({ screen: 'title', panel: null, world: null, prompt: null, inv: [], mates: [], plan: null, build: null, lost: false, chat: [], hud: true })
   }
 
@@ -201,7 +202,7 @@ export class Game {
         for (const r of this.remotes.values()) this.scene.remove(r.body.root); this.remotes.clear(); m.players.forEach((p) => this.addRemote(p))
         this.pos.set(...m.me.p); this.vel.set(0, 0, 0); this.yaw = m.me.yaw
         if (!again) { this.explored = new Set(this.loadMap(m.world.id)); this.lands = recall<string[]>('tierras.' + m.world.id, []); this.landNow = ''; this.sights = recall<string[]>('vistas.' + m.world.id, []); this.wakeR = m.world.faro ? 200 : 0; this.zoom = 15 }
-        this.regate(); this.builds.set(m.world.built); this.construct.sync(m.world.built); this.view.city.setFelled(m.world.felled)
+        this.regate(); this.builds.set(m.world.built); this.construct.sync(m.world.built); this.mow(); this.view.city.setFelled(m.world.felled)
         this.body.setLook(m.me.look)
         set({ screen: 'game', panel: again ? get().panel : null, inv: m.inv, ...m.vit, seen: [...new Set([...recall<ItemId[]>('vistos.' + m.world.id, []), ...m.inv.map((i) => i.id)])], build: null, busy: null, error: null, world: { name: m.world.name, code: m.world.code, remote: this.link!.remote, found: m.world.found, obras: m.world.obras, favors: m.world.favors, step: m.world.step, given: m.world.given, duo: m.world.duo } })
         if (!again) { this.quarter = 0; this.story.begin(m.fresh) } this.snapCam(); return
@@ -228,8 +229,8 @@ export class Game {
       case 'back': if (m.id[0] === 'd') { this.view.solids.off.delete(m.id); this.view.solids.rev++; this.view.city.back(m.id); this.world!.felled = this.world!.felled.filter((q) => q !== m.id) } else { this.view.taken.delete(m.id); this.view.dirty = true } return
       case 'hit': { const d = this.view.city.thing(m.id); if (d && Math.hypot(d.x - this.pos.x, d.z - this.pos.z) < 22) { this.sound.chop(d.kind === 'roca'); this.view.city.shake(m.id); if (m.by === this.me) this.pad.buzz(0.35, 70) } return }
       case 'felled': { const d = this.view.city.thing(m.id)!, by = this.remotes.get(m.by)?.pos ?? this.pos; this.view.solids.off.add(m.id); this.view.solids.rev++; this.world!.felled.push(m.id); this.view.city.fell(m.id, true, by); if (Math.hypot(d.x - this.pos.x, d.z - this.pos.z) < 22) this.sound.fall(d.kind === 'roca'); return }
-      case 'built': { const old = this.builds.all.get(m.b.id); if (old) this.builds.remove(old.id); this.builds.add(m.b); this.construct.put(m.b, !old); if (!old && this.world) this.world.built.push(m.b); if (!old && Math.hypot(m.b.x - this.pos.x, m.b.z - this.pos.z) < 22) { const now = performance.now(); if (now - this.knock < 45) return; this.knock = now; m.b.k === 'hoguera' ? this.sound.ignite() : this.sound.place() } return }
-      case 'razed': this.builds.remove(m.id); this.construct.drop(m.id); if (performance.now() - this.knock > 45) { this.knock = performance.now(); this.sound.wood(false) } return
+      case 'built': { const old = this.builds.all.get(m.b.id); if (old) this.builds.remove(old.id); this.builds.add(m.b); this.construct.put(m.b, !old); if (!old) this.mow(); if (m.b.store || m.b.k === 'huerto') set({ rev: get().rev + 1 }); if (!old && this.world) this.world.built.push(m.b); if (!old && Math.hypot(m.b.x - this.pos.x, m.b.z - this.pos.z) < 22) { const now = performance.now(); if (now - this.knock < 45) return; this.knock = now; m.b.k === 'hoguera' ? this.sound.ignite() : this.sound.place() } return }
+      case 'razed': this.builds.remove(m.id); this.construct.drop(m.id); this.mow(); if (performance.now() - this.knock > 45) { this.knock = performance.now(); this.sound.wood(false) } return
       case 'slept': toast({ kind: 'note', text: m.morning ? `${m.name} ha dormido. Amanece.` : `${m.name} ha descansado hasta la noche.` }, 4200); return
       case 'inv': {
         const seen = [...new Set([...get().seen, ...m.inv.map((i) => i.id)])]; if (seen.length !== get().seen.length && this.world) persist('vistos.' + this.world.id, seen)
@@ -328,6 +329,7 @@ export class Game {
     if (t.kind === 'mural') { const L = MURALS; return this.story.speak('En la pared', L[(Math.abs(Math.floor(this.pos.x / 64)) * 7 + Math.abs(Math.floor(this.pos.z / 64)) * 3) % L.length]) }
     if (t.kind === 'five') { this.actT = 0.5; this.send({ t: 'five', id: t.id }); return }
     if (t.kind === 'water') {
+      if (t.id === 'llenar') return this.fillCan()
       if (t.id === 'lavar') { this.actT = 1.1; this.body.gather(); this.sound.splash(); this.send({ t: 'wash' }); toast({ kind: 'note', text: 'Como nuevo.' }, 1800); return }
       const w = this.shore(3.2); if (w) { this.yaw = Math.atan2(w.x - this.pos.x, w.z - this.pos.z); this.fishing = { t: 2.4 + Math.random() * 4.5, bite: 0, at: w }; this.sound.splash() } return
     }
@@ -343,7 +345,17 @@ export class Game {
     if (t.kind === 'obra') { this.actT = 0.6; this.body.gather(); this.send({ t: 'obra', id: t.id as ObraId }); return }
     if (t.kind === 'piece') {
       const b = this.builds.all.get(t.id); if (!b) return
-      if (b.k === 'mesa' || b.k === 'hoguera' || b.k === 'chimenea' || b.k === 'horno') return this.panel('fabricar'); if (b.k === 'bancal' || b.k === 'colmena') return this.send({ t: 'harvest', id: b.id })
+      if (b.k === 'mesa' || AT.fuego.includes(b.k)) return this.panel('fabricar'); if (b.k === 'bancal' || b.k === 'colmena' || b.k === 'gallinero' || b.k === 'secadero') { this.actT = 0.45; this.body.gather(); return this.send({ t: 'harvest', id: b.id }) }
+      if (b.k === 'despensa' || b.k === 'baul') { set({ box: b.id }); this.sound.wood(true); return this.panel('guardar') }
+      if (b.k === 'barril') return this.fillCan()
+      if (b.k === 'huerto') {
+        const now = this.now; if (!b.crop) { set({ box: b.id }); return this.panel('plantar') }
+        if (ripe(b, now)) { this.actT = 0.4; this.body.gather(); return this.send({ t: 'harvest', id: b.id }) }
+        if (isWet(b, now)) { const h = CROP[b.crop]!.hours - grown(b, now), dry = (b.wet ?? 0) - now; return toast({ kind: 'note', text: `${ITEMS[b.crop].name}: ${h > dry ? `crece bien. Vuelve a regar en unas ${Math.ceil(dry)} horas.` : `le faltan unas ${Math.ceil(h)} horas. Ya no hace falta regar.`}` }) }
+        if (!this.owns('regadera')) { this.sound.no(); return toast({ kind: 'note', text: 'Tiene sed. Hace falta una regadera: se hace en la mesa de trabajo.' }, 4200) }
+        if (get().water <= 0) { this.sound.no(); return toast({ kind: 'note', text: 'La regadera está vacía. Llénala en la orilla o en un barril.' }, 4200) }
+        this.actT = 0.5; this.body.hold('regadera'); this.holdT = 1.4; this.body.gather(); this.sound.splash(); return this.send({ t: 'water', id: b.id })
+      }
       if (b.k === 'tina' || b.k === 'fuente' || b.k === 'estanque') { this.actT = 1.1; this.body.gather(); this.sound.splash(); this.send({ t: 'wash' }); return } if (b.k === 'campana') return this.send({ t: 'bell', id: b.id })
       if (b.k === 'reloj') { const h = this.hour; return toast({ kind: 'note', text: h > 19.5 || h < 6 ? 'De noche, un reloj de sol es una mesa.' : `Son las ${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}.` }) }
       if (b.k === 'silla' || b.k === 'banco') { const c = centerOf(b), y = this.view.terrain.height(c[0], c[1]), q = b.r & 3, a = (-q * Math.PI) / 2; this.seat = this.pos.clone(); this.pos.set(c[0], y, c[1]); this.yaw = a; if (b.k === 'banco' && this.mates().some((m) => Math.hypot(m.pos.x - c[0], m.pos.z - c[1]) < 0.7)) { this.pos.x += Math.cos(a) * 0.45; this.pos.z -= Math.sin(a) * 0.45 } return }
@@ -363,6 +375,15 @@ export class Game {
     L.sort((q, r) => q.d - r.d); const S = L.slice(0, kind === 'menhires' ? 2 : 3); this.sights = [...new Set([...this.sights, ...S.map((q) => q.k)])]; persist('vistas.' + w.id, this.sights); this.actT = 0.6; this.body.gather(); this.sound.sense()
     const say = S.map((q) => `${q.what} ${q.way}, a unos ${Math.round(q.d / 10) * 10} metros`); this.story.speak(kind === 'menhires' ? 'Las piedras' : 'Desde arriba', say.length ? `${kind === 'menhires' ? 'Zumban flojito. Notas algo:' : 'A la vista:'} ${say.slice(0, -1).join('; ')}${say.length > 1 ? '; y ' : ''}${say.at(-1)}. Lo apunto en el mapa.` : 'Por aquí ya lo conoces todo.')
   }
+  /** Horas de juego desde el primer día. Con ellas crece el huerto. */
+  get now() { return (this.world?.day ?? 1) * 24 + this.hour }
+  private mow() { const L = new Set<string>(); for (const b of this.builds.all.values()) { const l = PIECE[b.k].layer; if (l === 'suelo' || l === 'objeto') for (const [x, z] of cellsOf(b)) L.add(`${x}:${z}`) } this.view.city.mow(L) }
+  private fillCan() { if (!this.owns('regadera')) { this.sound.no(); return toast({ kind: 'note', text: 'Aquí se llena la regadera. Se hace en la mesa de trabajo.' }, 4200) } this.actT = 0.8; this.body.hold('regadera'); this.holdT = 1.4; this.body.gather(); this.sound.splash(); this.send({ t: 'fill' }); toast({ kind: 'note', text: 'Regadera llena.' }, 1800) }
+  /** Cuánto hay de algo en las despensas y baúles cercanos. */
+  stored(id: ItemId) { return this.builds.stores(this.pos.x, this.pos.z, REACH_STORE).reduce((n, b) => n + (b.store!.find((k) => k.id === id)?.n ?? 0), 0) }
+  plant(crop: ItemId, all: boolean) { this.send({ t: 'plant', id: get().box, crop, all }); this.panel(null); this.actT = 0.6; this.body.gather(); this.sound.pick() }
+  stow(item: ItemId, n: number, out: boolean) { this.send({ t: 'stow', id: get().box, item, n, out }); this.sound.wood(!out) }
+  private plotVerb(b: Built) { const now = this.now; return !b.crop ? 'Plantar' : ripe(b, now) ? `Cosechar ${ITEMS[b.crop].name.toLowerCase()}` : isWet(b, now) ? `Mirar cómo crece` : 'Regar' }
   private holdT = 0; private chopping = 0; private blow: { at: number; id: string } | null = null
   owns(id: ItemId) { return get().inv.some((q) => q.id === id) }
 private talk(id: string) {
@@ -396,7 +417,7 @@ private talk(id: string) {
       this.player(dt, !s.panel && !this.story.active); this.others(dt); this.findTarget(); this.explore(); if (this.tickN % 20 === 0) this.border()
       if (this.story.active) this.story.camera(dt); else if (this.photo.on) this.photoCam(dt); else this.follow(dt)
     } else { this.titleCam(dt); this.input.zoom = 0 }
-    this.swing(dt); if (game) { this.aimBuild(); { const b = get().build, q = b && !get().panel ? this.point() ?? this.pos : null; this.construct.grid(q, (x, z) => this.view.city.ground(x, z), this.view.solids.rev) } const b = get().build; this.construct.update(dt, this.pos, [this.pos, ...[...this.remotes.values()].map((q) => q.pos)], this.world!.step <= stepIndex('casa') && this.builds.count('tejado', true) < 1, !!b?.k && PIECE[b.k].layer !== 'techo' && Math.hypot(this.pos.x - (SOLAR.x0 + 3), this.pos.z - (SOLAR.z0 + 3)) < 12) }
+    this.construct.now = this.now; this.swing(dt); if (game) { this.aimBuild(); { const b = get().build, q = b && !get().panel ? this.point() ?? this.pos : null; this.construct.grid(q, (x, z) => this.view.city.ground(x, z), this.view.solids.rev) } const b = get().build; this.construct.update(dt, this.pos, [this.pos, ...[...this.remotes.values()].map((q) => q.pos)], this.world!.step <= stepIndex('casa') && this.builds.count('tejado', true) < 1, !!b?.k && PIECE[b.k].layer !== 'techo' && Math.hypot(this.pos.x - (SOLAR.x0 + 3), this.pos.z - (SOLAR.z0 + 3)) < 12) }
     if ((this.holdT -= dt) <= 0) this.body.hold(null); this.chopping -= dt; if (this.blow && this.clock >= this.blow.at) { this.send({ t: 'hit', id: this.blow.id }); this.blow = null }
     this.offT -= dt; { const q = this.spear!; if ((q.t += dt * 3.6) < 1) { q.m.position.lerpVectors(q.a, q.b, q.t); q.m.position.y += Math.sin(q.t * Math.PI) * 0.5; q.m.lookAt(q.b) } else if (q.t > 5) q.m.visible = false }
     const dirty = game && get().clean < 0.22; this.flies.visible = dirty && this.body.root.visible; if (dirty) this.flies.position.copy(this.body.root.position)
@@ -497,13 +518,14 @@ private talk(id: string) {
     const put = (v: number, x: NonNullable<typeof t>) => { if (v < best && v < 1e6) { best = v; t = x } }, dark = isLate(this.hour, w.step), T0 = this.view.terrain
     for (const o of this.spots) if ((o.id !== 'faro' || w.obras.includes('faro'))) put(score(o.x, o.y, o.z, o.r) - 0.5, { kind: 'use', id: o.id, what: { faro: w.faro ? 'Mirar el faro' : 'Encender el faro', caja: w.chest ? 'Mirar en la caja' : 'Abrir la caja de Vera', restos: 'Leer el cuaderno de Vera' }[o.id] })
     for (const o of OBRAS) if (!w.obras.includes(o.id) && w.step >= stepIndex(o.from as never)) put(score(o.x, T0.height(o.x, o.z), o.z, o.r) - 0.6, { kind: 'obra', id: o.id, what: o.verb })
-    for (const b of this.builds.all.values()) { const what = ({ hoguera: 'Cocinar', chimenea: 'Cocinar', horno: 'Cocinar', colmena: 'Coger miel', estanque: 'Lavarte', mesa: 'Usar la mesa de trabajo', tienda: dark ? 'Dormir hasta mañana' : 'Descansar hasta la noche', cama: dark ? 'Dormir hasta mañana' : 'Descansar hasta la noche', bancal: 'Cosechar', tina: 'Lavarte', fuente: 'Lavarte', silla: 'Sentarte', banco: 'Sentarte', campana: 'Tocar la campana', reloj: 'Mirar la hora' } as Partial<Record<PieceId, string>>)[b.k]; if (!what) continue; const c = centerOf(b); put(score(c[0], T0.height(c[0], c[1]), c[1], PIECE[b.k].w || PIECE[b.k].d ? 2.1 : 1.6), { kind: 'piece', id: b.id, what }) }
+    for (const b of this.builds.all.values()) { const what = ({ hoguera: 'Cocinar', chimenea: 'Cocinar', horno: 'Cocinar', colmena: 'Coger miel', estanque: 'Lavarte', mesa: 'Usar la mesa de trabajo', tienda: dark ? 'Dormir hasta mañana' : 'Descansar hasta la noche', cama: dark ? 'Dormir hasta mañana' : 'Descansar hasta la noche', bancal: 'Cosechar', cocina: 'Cocinar', despensa: 'Abrir la despensa', baul: 'Abrir el baúl', gallinero: 'Coger huevos', secadero: b.crop ? 'Recoger la cecina' : 'Colgar carne', barril: 'Llenar la regadera', huerto: b.k === 'huerto' ? this.plotVerb(b) : '', tina: 'Lavarte', fuente: 'Lavarte', silla: 'Sentarte', banco: 'Sentarte', campana: 'Tocar la campana', reloj: 'Mirar la hora' } as Partial<Record<PieceId, string>>)[b.k]; if (!what) continue; const c = centerOf(b); put(score(c[0], T0.height(c[0], c[1]), c[1], PIECE[b.k].w || PIECE[b.k].d ? 2.1 : b.k === 'huerto' ? 1.35 : 1.6) + (what === 'Mirar cómo crece' ? 0.8 : 0), { kind: 'piece', id: b.id, what }) }
     if (this.chopping < -0.1 || this.target?.kind === 'hit') for (const k of ['olmo', 'roca', 'cristal', 'veta'] as const) for (const d of this.view.city.standing(k)) if (Math.abs(d.x - p.x) < 2 && Math.abs(d.z - p.z) < 2) put(score(d.x, d.y, d.z, 1.65) + 0.25, { kind: 'hit', id: d.id, what: k === 'olmo' ? 'Talar' : k === 'cristal' ? 'Picar el cristal' : k === 'veta' ? 'Picar la veta' : 'Picar' })
     const spear = this.owns('lanza'); for (const [id, b] of this.beasts) { const c = b.buf.at(-1)?.s, q = b.body.root.position; if (!c) continue
       if (c.kind === 'cabra') put(score(q.x, q.y, q.z, 1.6), { kind: 'beast', id: String(id), what: 'Acariciar' })
       else if (c.kind === 'caballo') put(score(q.x, q.y, q.z, 2.5) - 0.3, { kind: 'beast', id: String(id), what: c.owner ? (c.rider ? 'Subir detrás' : 'Montar') : (c.trust ?? 0) < 3 ? `Darle bayas (${c.trust ?? 0} de 3)` : 'Echarle el lazo' })
       else if (spear) { const v = score(q.x, q.y, q.z, 6.2); if (v < 1e6) put(v * 0.25 + 0.75, { kind: 'beast', id: String(id), what: `Cazar ${{ conejo: 'conejo', perdiz: 'perdiz', jabali: 'jabalí' }[c.kind]}` }) } }
-    if (this.shore(1.85)) put(w.step === stepIndex('lavar') ? -1 : 1.15, { kind: 'water', id: s.clean > 0.6 && this.owns('cana') && w.step !== stepIndex('lavar') ? 'pescar' : 'lavar', what: s.clean > 0.6 && this.owns('cana') && w.step !== stepIndex('lavar') ? 'Pescar' : 'Lavarte' })
+    if (this.shore(1.85) && this.owns('regadera') && s.water < CAN && w.step !== stepIndex('lavar')) put(1.1, { kind: 'water', id: 'llenar', what: 'Llenar la regadera' })
+    else if (this.shore(1.85)) put(w.step === stepIndex('lavar') ? -1 : 1.15, { kind: 'water', id: s.clean > 0.6 && this.owns('cana') && w.step !== stepIndex('lavar') ? 'pescar' : 'lavar', what: s.clean > 0.6 && this.owns('cana') && w.step !== stepIndex('lavar') ? 'Pescar' : 'Lavarte' })
     for (const [id, m] of this.remotes) put(score(m.pos.x, m.pos.y, m.pos.z, 1.5) + 0.3, { kind: 'five', id, what: `Chocar los cinco con ${m.state.name}` })
     for (const v of VECINOS) { if (w.step < stepIndex(ARRIVE[v.id])) continue; const q = score(v.x, this.view.terrain.height(v.x, v.z) + 0.5, v.z, 1.7); if (q < best) { best = q; t = { kind: 'talk', id: v.id, what: (() => { const a = this.wants(v.id); return a && this.count(a.id) >= a.n ? `Dar ${a.n} de ${ITEMS[a.id].name.toLowerCase()} a ${v.name}` : `Hablar con ${v.name}` })() } } }
     for (const c of chests(T0, p.x, p.z)) if (!w.found.includes(`c${c.key.slice(1)}`)) put(score(c.x, T0.height(c.x, c.z), c.z, 2.4) - 1.2, { kind: 'loot', id: c.key, what: 'Abrir el cofre' })

@@ -7,7 +7,7 @@ import type { Look, Stack, V3 } from '../shared/protocol'
 /** Formato del guardado. Cada cambio añade una migración: nunca se descarta una partida antigua. */
 export const SAVE_VERSION = 5
 
-export interface SavedPlayer { name: string; look: Look; p: V3; yaw: number; inv: Stack[]; food: number; clean?: number; rest?: number; xp?: number; st?: Partial<Stats>; seen: number }
+export interface SavedPlayer { name: string; look: Look; p: V3; yaw: number; inv: Stack[]; food: number; clean?: number; rest?: number; water?: number; xp?: number; st?: Partial<Stats>; seen: number }
 export interface SavedWorld {
   v: number; id: string; code: string; name: string; seed: number
   created: number; saved: number

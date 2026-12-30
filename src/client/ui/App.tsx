@@ -3,7 +3,8 @@ import { ITEMS, PACK_SLOTS, type ItemId } from '../../shared/items'
 import { asks } from '../../shared/daily'
 import { levelOf, MAX_LEVEL, opensAt, passed, TRIAL, unlocked, unlockLevel, xpFor } from '../../shared/level'
 import { MapPanel } from './MapPanel'
-import { CATS, costOf, PIECE, PIECES, RECIPES, STATION, type Cost, type PieceId, type Station } from '../../shared/craft'
+import { CROP, CROPS, fits, ROOMY } from '../../shared/farm'
+import { AT, CATS, costOf, PIECE, PIECES, RECIPES, STATION, type Cost, type PieceId, type Station } from '../../shared/craft'
 import { VECINOS } from '../../shared/decor'
 import { CHAPTERS, ECHOES, FAVORS, LETTER, NOTEBOOK, STEPS, stepIndex } from '../../shared/story'
 import type { SavedWorld } from '../../sim/save'
@@ -12,7 +13,7 @@ import type { Game } from '../Game'
 import { localStore } from '../net/idb'
 import { DEFAULT_LOOK, LOOK_N, type Shared } from '../../shared/protocol'
 import { LEARN, PAD_KEY, type Name, type PadMap } from '../Pad'
-import { get, persist, set, token, useUi, type Guide, type Quality, type Settings } from '../store'
+import { get, persist, recall, set, token, useUi, type Guide, type Quality, type Settings } from '../store'
 import { Letter } from './Letter'
 import { TONES, toneCss } from '../world/pieces'
 
@@ -196,7 +197,7 @@ const useHave = () => { const inv = useUi((s) => s.inv); return (id: ItemId) => 
 /** ¿Se puede ya, o hace falta subir de nivel? */
 const useLevel = () => { const xp = useUi((s) => s.xp), st = useUi((s) => s.st); return levelOf(xp, st) }
 const useOpen = () => { const lv = useLevel(), step = useUi((s) => s.world?.step ?? 0); return (id: ItemId | PieceId) => unlocked(id, lv, step) }
-function CostRow({ game, cost, times = 1 }: P & { cost: Cost; times?: number }) { const have = useHave(); return <ul className="cost">{costOf(cost).map(([id, n]) => <li key={id} className={have(id) >= n * times ? '' : 'no'} title={ITEMS[id].name}><Pic game={game} id={id} /><b>{have(id)}/{n * times}</b><span>{ITEMS[id].name}</span></li>)}</ul> }
+function CostRow({ game, cost, times = 1, near = false }: P & { cost: Cost; times?: number; /** Cuenta también lo guardado cerca. */ near?: boolean }) { const own = useHave(), have = (id: ItemId) => own(id) + (near ? game.stored(id) : 0); return <ul className="cost">{costOf(cost).map(([id, n]) => <li key={id} className={have(id) >= n * times ? '' : 'no'} title={ITEMS[id].name}><Pic game={game} id={id} /><b>{have(id)}/{n * times}</b><span>{ITEMS[id].name}</span></li>)}</ul> }
 
 // ───────── Dentro del mundo ─────────
 function Hud({ game }: P) {
@@ -225,6 +226,7 @@ function Hud({ game }: P) {
     {u.lost && <div className="lost">Se ha cortado la conexión. Volviendo a entrar…</div>}
     {panel === 'pausa' && <Pause game={game} />}{panel === 'mapa' && <MapPanel game={game} />}{panel === 'foto' && <Photo game={game} />}
     {(panel === 'mochila' || panel === 'fabricar' || panel === 'construir' || panel === 'historia') && <Bag game={game} tab={panel} />}
+    {panel === 'plantar' && <Plant game={game} />}{panel === 'guardar' && <Box game={game} />}
     {(panel === 'carta' || panel === 'cuaderno') && <Reading game={game} text={panel === 'carta' ? LETTER : NOTEBOOK} />}
   </>
 }
@@ -232,11 +234,11 @@ function Hud({ game }: P) {
 /** Barra de abajo: lo que llevas, siempre a la vista. */
 const BAR: ItemId[] = ['rama', 'piedra', 'fibra', 'madera', 'tablon', 'tela', 'resina']
 function Hotbar({ game }: P) {
-  const pad = useUi((s) => s.pad), have = useHave(), seen = useUi((s) => s.seen), food = useUi((s) => s.food), clean = useUi((s) => s.clean), rest = useUi((s) => s.rest), xp = useUi((s) => s.xp), breath = useUi((s) => s.breath), touch = useUi((s) => s.touch), lv = useLevel(), at = xpFor(lv), to = xpFor(lv + 1), tools = (['hacha', 'hachafina', 'pico', 'lanza', 'cana', 'lazo'] as ItemId[]).filter(have)
+  const pad = useUi((s) => s.pad), have = useHave(), seen = useUi((s) => s.seen), food = useUi((s) => s.food), clean = useUi((s) => s.clean), rest = useUi((s) => s.rest), xp = useUi((s) => s.xp), breath = useUi((s) => s.breath), touch = useUi((s) => s.touch), lv = useLevel(), at = xpFor(lv), to = xpFor(lv + 1), tools = (['hacha', 'hachafina', 'pico', 'lanza', 'cana', 'lazo', 'regadera'] as ItemId[]).filter(have), water = useUi((s) => s.water)
   return <div className="bar2">
     <button type="button" className="level" onClick={() => game.panel('historia')} title={`Nivel ${lv}`} aria-label={`Nivel ${lv}`}><b>{lv}</b><i><em style={{ height: `${lv >= MAX_LEVEL ? 100 : Math.min(1, (xp - at) / (to - at)) * 100}%` }} /></i></button>
     <div className="vital">{([['Comida', food, '#e88a3c'], ['Limpieza', clean, '#6cc4d0'], ['Sueño', rest, '#b49ae0']] as const).map(([n, v, c]) => <Fragment key={n}><span>{n}</span><i className={v < 0.2 ? 'low' : ''}><b style={{ width: `${v * 100}%`, background: c }} /></i></Fragment>)}{breath < 0.98 && <><span>Aliento</span><i><b className="air" style={{ width: `${breath * 100}%` }} /></i></>}</div>
-    <button type="button" className="things" onClick={() => game.panel('mochila')} aria-label="Abrir la mochila">{BAR.filter((id) => seen.includes(id)).map((id) => <span key={id} className={have(id) ? '' : 'zero'}><Pic game={game} id={id} /><em>{have(id)}</em></span>)}{tools.map((id) => <span key={id} className="tool"><Pic game={game} id={id} /></span>)}{!touch && <kbd>{pad ? PAD_KEY[pad].y : 'Tab'}</kbd>}</button>
+    <button type="button" className="things" onClick={() => game.panel('mochila')} aria-label="Abrir la mochila">{BAR.filter((id) => seen.includes(id)).map((id) => <span key={id} className={have(id) ? '' : 'zero'}><Pic game={game} id={id} /><em>{have(id)}</em></span>)}{tools.map((id) => <span key={id} className="tool"><Pic game={game} id={id} />{id === 'regadera' && <em>{water}</em>}</span>)}{!touch && <kbd>{pad ? PAD_KEY[pad].y : 'Tab'}</kbd>}</button>
     {!touch && <button type="button" className="mk" onClick={() => game.panel('construir')}>Construir <kbd>{pad ? PAD_KEY[pad].x : 'B'}</kbd></button>}
   </div>
 }
@@ -269,9 +271,29 @@ function Pack({ game }: P) {
     {d && <article className="card"><div className="big"><Pic game={game} id={s.id} /></div><h2>{d.name}</h2><p>{d.note}</p><p className="fine">{d.from}.</p>{d.food && <button type="button" className="go" onClick={() => game.eat(s.id)}>Comer{food > 0.95 ? ' (no tienes hambre)' : ''}</button>}{uses.length > 0 && <><h3>Sirve para</h3><div className="uses">{uses.map((id) => <span key={id} title={nameOf(id)}><Pic game={game} id={id} /></span>)}</div></>}</article>}</div>
 }
 function Craft({ game }: P) {
-  const open = useOpen(), have = useHave(), [sel, setSel] = useState<ItemId>(() => (have('hacha') ? 'tablon' : 'hacha')), q = RECIPES.find((x) => x.id === sel)!, p = game.pos, near = (s: Station) => s === 'mano' || !!game.builds.near(s === 'mesa' ? ['mesa'] : ['hoguera', 'chimenea', 'horno'], p.x, p.z, 4), can = (x: typeof q) => costOf(x.cost).every(([id, n]) => have(id) >= n), own = ITEMS[q.id].kind === 'herramienta' && have(q.id) > 0
-  return <div className="two"><div className="grid-side">{(['mano', 'mesa', 'fuego'] as Station[]).map((s) => <section key={s}><h3>{STATION[s]}{!near(s) && <small> · ahora estás lejos</small>}</h3><div className="cells">{RECIPES.filter((x) => x.at === s).map((x) => <button type="button" key={x.id} className={`cell ${open(x.id) ? (can(x) && near(s) ? 'can' : 'cant') : 'lock'}`} aria-pressed={x.id === sel} onClick={() => setSel(x.id)}><Pic game={game} id={x.id} />{!open(x.id) && <u>Nivel {unlockLevel(x.id)}</u>}{x.n > 1 && <em>×{x.n}</em>}<span>{ITEMS[x.id].name}</span></button>)}</div></section>)}</div>
-    <article className="card"><div className="big"><Pic game={game} id={q.id} /></div><h2>{ITEMS[q.id].name}{q.n > 1 && ` ×${q.n}`}</h2><p>{ITEMS[q.id].note}</p><CostRow game={game} cost={q.cost} /><button type="button" className="go" disabled={!open(q.id) || !can(q) || !near(q.at) || own} onClick={() => game.craft(q.id)}>{!open(q.id) ? `Se abre en el nivel ${unlockLevel(q.id)}` : own ? 'Ya tienes una' : !near(q.at) ? STATION[q.at] : can(q) ? 'Fabricar' : 'Faltan materiales'}</button><p className="fine">Tienes {have(q.id)}.</p></article></div>
+  const open = useOpen(), have = useHave(), rev = useUi((s) => s.rev), all = (id: ItemId) => have(id) + game.stored(id), [sel, setSel] = useState<ItemId>(() => (AT.cocina.includes(game.builds.near(['mesa', ...AT.fuego], game.pos.x, game.pos.z, 4)?.k as PieceId) ? 'ensalada' : have('hacha') ? 'tablon' : 'hacha')), q = RECIPES.find((x) => x.id === sel)!, p = game.pos, near = (s: Station) => s === 'mano' || !!game.builds.near(AT[s], p.x, p.z, 4), can = (x: typeof q) => costOf(x.cost).every(([id, n]) => all(id) >= n), own = ITEMS[q.id].kind === 'herramienta' && have(q.id) > 0
+  return <div className="two"><div className="grid-side" data-rev={rev}>{(near('cocina') ? ['cocina', 'fuego', 'mano', 'mesa'] : ['mano', 'mesa', 'fuego', 'cocina'] as Station[]).map((x) => x as Station).map((s) => <section key={s}><h3>{STATION[s]}{!near(s) && <small> · ahora estás lejos</small>}</h3><div className="cells">{RECIPES.filter((x) => x.at === s).map((x) => <button type="button" key={x.id} className={`cell ${open(x.id) ? (can(x) && near(s) ? 'can' : 'cant') : 'lock'}`} aria-pressed={x.id === sel} onClick={() => setSel(x.id)}><Pic game={game} id={x.id} />{!open(x.id) && <u>Nivel {unlockLevel(x.id)}</u>}{x.n > 1 && <em>×{x.n}</em>}<span>{ITEMS[x.id].name}</span></button>)}</div></section>)}</div>
+    <article className="card"><div className="big"><Pic game={game} id={q.id} /></div><h2>{ITEMS[q.id].name}{q.n > 1 && ` ×${q.n}`}</h2><p>{ITEMS[q.id].note}</p><CostRow game={game} cost={q.cost} near /><button type="button" className="go" disabled={!open(q.id) || !can(q) || !near(q.at) || own} onClick={() => game.craft(q.id)}>{!open(q.id) ? `Se abre en el nivel ${unlockLevel(q.id)}` : own ? 'Ya tienes una' : !near(q.at) ? STATION[q.at] : can(q) ? 'Fabricar' : 'Faltan materiales'}</button><p className="fine">Tienes {have(q.id)}.{costOf(q.cost).some(([id]) => game.stored(id)) && ' Cuenta también lo que hay guardado aquí cerca.'}</p></article></div>
+}
+/** Qué se planta en esta casilla, o en todas las que estén juntas y vacías. */
+function Plant({ game }: P) {
+  const open = useOpen(), have = useHave(), id = useUi((s) => s.box), b = game.builds.all.get(id), seeds = have('semilla'), [sel, setSel] = useState<ItemId>(() => recall<{ id: ItemId }>('cultivo', { id: 'zanahoria' }).id), c = CROP[sel] ?? CROPS[0], d = ITEMS[c.id], free = b ? game.builds.plots(b).filter((q) => !q.crop).length : 0, n = Math.min(free, seeds)
+  const go = (all: boolean) => { persist('cultivo', { id: c.id }); game.plant(c.id, all) }
+  useEffect(() => { if (!b || b.crop) game.panel(null) })
+  return <div className="veil bag"><div className="book"><nav className="tabs"><h2>¿Qué plantas?</h2><button type="button" className="shut" onClick={() => game.panel(null)}>Cerrar</button></nav><div className="two">
+    <div className="grid-side"><div className="cells">{CROPS.map((x) => <button type="button" key={x.id} className={`cell ${open(x.id) ? (seeds ? 'can' : 'cant') : 'lock'}`} aria-pressed={x.id === c.id} onClick={() => setSel(x.id)}><Pic game={game} id={x.id} />{!open(x.id) && <u>Nivel {unlockLevel(x.id)}</u>}<span>{ITEMS[x.id].name}</span></button>)}</div><p className="fine">Tienes {seeds} {seeds === 1 ? 'semilla' : 'semillas'}. Salen a veces al coger fibra o flores, y siempre al cosechar.</p></div>
+    <article className="card"><div className="big"><Pic game={game} id={c.id} /></div><h2>{d.name}</h2><p>{d.note}</p><p>Cada casilla da {c.n}. Tarda {c.hours <= 24 ? 'un día' : c.hours <= 30 ? 'poco más de un día' : c.hours <= 36 ? 'día y medio' : 'casi dos días'} con la tierra mojada.</p>
+      <button type="button" className="go" disabled={!open(c.id) || !seeds} onClick={() => go(true)}>{!open(c.id) ? `Se abre en el nivel ${unlockLevel(c.id)}` : !seeds ? 'No tienes semillas' : n > 1 ? `Plantar ${n} casillas` : 'Plantar'}</button>{n > 1 && open(c.id) && <button type="button" className="back" onClick={() => go(false)}>Plantar solo esta</button>}</article></div></div></div>
+}
+/** Despensa o baúl: a un lado lo tuyo, al otro lo guardado. Un clic lo pasa. */
+function Box({ game }: P) {
+  const inv = useUi((s) => s.inv), id = useUi((s) => s.box), rev = useUi((s) => s.rev), [one, setOne] = useState(false), b = game.builds.all.get(id), k = b?.k ?? 'baul', sum = new Map<ItemId, number>()
+  useEffect(() => { if (!b) game.panel(null) }); for (const q of inv) if (fits(k, q.id)) sum.set(q.id, (sum.get(q.id) ?? 0) + q.n)
+  const mine = [...sum], kept = b?.store ?? [], bulk = mine.filter(([i]) => ITEMS[i].kind !== 'herramienta'), cell = (i: ItemId, n: number, out: boolean) => <button type="button" key={i} className="cell" onClick={() => game.stow(i, one ? 1 : n, out)} aria-label={`${out ? 'Coger' : 'Guardar'} ${ITEMS[i].name}`}><Pic game={game} id={i} /><em>{n}</em><span>{ITEMS[i].name}</span></button>
+  return <div className="veil bag"><div className="book"><nav className="tabs"><h2>{PIECE[k].name}</h2><button type="button" className="shut" onClick={() => game.panel(null)}>Cerrar</button></nav><div className="two swap" data-rev={rev}>
+    <div className="grid-side"><h3>Tu mochila</h3>{mine.length ? <div className="cells">{mine.map(([i, n]) => cell(i, n, false))}</div> : <p className="empty">{k === 'despensa' ? 'No llevas comida.' : 'No llevas nada que guardar.'}</p>}</div>
+    <div className="grid-side kept"><h3>Guardado</h3>{kept.length ? <div className="cells">{kept.map((q) => cell(q.id, q.n, true))}</div> : <p className="empty">Está vacío.</p>}<p className="fine">{kept.length} de {ROOMY[k]} huecos</p></div></div>
+    <div className="swapbar"><button type="button" className="go" disabled={!bulk.length} onClick={() => { for (const [i, n] of bulk) game.stow(i, n, false) }}>{k === 'despensa' ? 'Guardar toda la comida' : 'Guardar todo menos herramientas'}</button><button type="button" className="back" aria-pressed={one} onClick={() => setOne(!one)}>{one ? 'Cada clic pasa: 1' : 'Cada clic pasa: todo'}</button></div></div></div>
 }
 function Pieces({ game }: P) {
   const open = useOpen(), have = useHave(), step = useUi((s) => s.world!.step), first = STEPS[step].need?.({ inv: get().inv, b: game.builds, obras: game.world!.obras, chest: game.world!.chest, faro: game.world!.faro, hour: game.hour }).find((n) => n.have < n.n)?.icon, want = first && first in PIECE ? (first as PieceId) : null, [sel, setSel] = useState<PieceId>(want ?? 'hoguera'), [cat, setCat] = useState(PIECE[want ?? 'hoguera'].cat), d = PIECE[sel], can = (c: Cost) => costOf(c).every(([id, n]) => have(id) >= n), tones = TONES[sel], [v, setV] = useState(0)

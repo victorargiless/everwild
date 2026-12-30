@@ -1,7 +1,7 @@
 import type { ItemId } from './items'
 
 export type Cost = Partial<Record<ItemId, number>>
-export type Station = 'mano' | 'mesa' | 'fuego'
+export type Station = 'mano' | 'mesa' | 'fuego' | 'cocina'
 export interface Recipe { id: ItemId; n: number; cost: Cost; at: Station }
 export const RECIPES: Recipe[] = [
   { id: 'hacha', n: 1, cost: { rama: 2, piedra: 2 }, at: 'mano' },
@@ -14,6 +14,8 @@ export const RECIPES: Recipe[] = [
   { id: 'picofino', n: 1, cost: { madera: 2, hierro: 4, cuero: 1 }, at: 'mesa' },
   { id: 'lazo', n: 1, cost: { fibra: 6, cuero: 1 }, at: 'mesa' },
   { id: 'abrigo', n: 1, cost: { cuero: 4, tela: 2 }, at: 'mesa' },
+  { id: 'regadera', n: 1, cost: { tablon: 2, resina: 1 }, at: 'mesa' },
+  { id: 'harina', n: 1, cost: { trigo: 2 }, at: 'mesa' },
   { id: 'carneasada', n: 1, cost: { carne: 1 }, at: 'fuego' },
   { id: 'pescadoasado', n: 1, cost: { pescado: 1 }, at: 'fuego' },
   { id: 'estofado', n: 1, cost: { carne: 2, calabaza: 1, seta: 1 }, at: 'fuego' },
@@ -22,14 +24,34 @@ export const RECIPES: Recipe[] = [
   { id: 'pinones', n: 1, cost: { pina: 2 }, at: 'fuego' },
   { id: 'asado', n: 1, cost: { seta: 2 }, at: 'fuego' },
   { id: 'sopa', n: 1, cost: { calabaza: 1, seta: 1 }, at: 'fuego' },
+  { id: 'patataasada', n: 1, cost: { patata: 2 }, at: 'fuego' },
+  { id: 'mazorca', n: 1, cost: { maiz: 1 }, at: 'fuego' },
+  { id: 'ensalada', n: 1, cost: { tomate: 1, zanahoria: 1 }, at: 'cocina' },
+  { id: 'queso', n: 1, cost: { leche: 2 }, at: 'cocina' },
+  { id: 'tortilla', n: 1, cost: { huevo: 2, patata: 2 }, at: 'cocina' },
+  { id: 'mermelada', n: 2, cost: { fresa: 4 }, at: 'cocina' },
+  { id: 'puchero', n: 2, cost: { carne: 1, patata: 2, zanahoria: 2 }, at: 'cocina' },
+  { id: 'pizza', n: 2, cost: { harina: 2, tomate: 2, queso: 1 }, at: 'cocina' },
+  { id: 'tarta', n: 2, cost: { harina: 2, huevo: 1, leche: 1, fresa: 3 }, at: 'cocina' },
 ]
-export const STATION: Record<Station, string> = { mano: 'A mano', mesa: 'Junto a la mesa de trabajo', fuego: 'Junto a una hoguera' }
+export const STATION: Record<Station, string> = { mano: 'A mano', mesa: 'Junto a la mesa de trabajo', fuego: 'Junto a una hoguera', cocina: 'En la cocina' }
+/** Piezas que sirven para cada cosa. En la cocina también se asa. */
+export const AT: Record<Station, PieceId[]> = { mano: [], mesa: ['mesa'], fuego: ['hoguera', 'chimenea', 'horno', 'cocina'], cocina: ['cocina'] }
 
-export type PieceId = 'peana' | 'farolambar' | 'concha' | 'hoguera' | 'tienda' | 'mesa' | 'suelo' | 'pared' | 'ventana' | 'puerta' | 'tejado' | 'cama' | 'comedor' | 'silla' | 'estante' | 'alfombra' | 'lampara' | 'chimenea' | 'cuadro' | 'maceta' | 'farol' | 'banco' | 'valla' | 'bancal' | 'tina' | 'camino' | 'muro' | 'arco' | 'campana' | 'fuente' | 'estandarte' | 'estatua' | 'farolillos' | 'reloj' | 'globito' | 'antorcha' | 'horno' | 'estanque' | 'colmena' | 'setaluz' | 'muneco'
-export type Cat = 'Campamento' | 'Casa' | 'Muebles' | 'Exterior'
+export type PieceId = 'huerto' | 'barril' | 'aspersor' | 'espantapajaros' | 'gallinero' | 'cocina' | 'despensa' | 'baul' | 'secadero' | 'peana' | 'farolambar' | 'concha' | 'hoguera' | 'tienda' | 'mesa' | 'suelo' | 'pared' | 'ventana' | 'puerta' | 'tejado' | 'cama' | 'comedor' | 'silla' | 'estante' | 'alfombra' | 'lampara' | 'chimenea' | 'cuadro' | 'maceta' | 'farol' | 'banco' | 'valla' | 'bancal' | 'tina' | 'camino' | 'muro' | 'arco' | 'campana' | 'fuente' | 'estandarte' | 'estatua' | 'farolillos' | 'reloj' | 'globito' | 'antorcha' | 'horno' | 'estanque' | 'colmena' | 'setaluz' | 'muneco'
+export type Cat = 'Campamento' | 'Casa' | 'Muebles' | 'Huerto' | 'Cocina' | 'Exterior'
 /** celda: ocupa casillas. borde: va entre dos casillas. */
 export interface Piece { id: PieceId; name: string; cat: Cat; note: string; cost: Cost; layer: 'suelo' | 'borde' | 'objeto' | 'techo'; w?: number; d?: number; solid?: number; light?: number; tones?: number }
 export const PIECES: Piece[] = [
+  { id: 'huerto', name: 'Tierra de huerto', cat: 'Huerto', note: 'Planta semillas y riégalas cada día. Pon varias juntas: se pisa sin estropear nada.', cost: { rama: 1, fibra: 1 }, layer: 'objeto' },
+  { id: 'barril', name: 'Barril de agua', cat: 'Huerto', note: 'Para llenar la regadera sin ir hasta la orilla.', cost: { tablon: 4, resina: 1 }, layer: 'objeto', solid: 1 },
+  { id: 'espantapajaros', name: 'Espantapájaros', cat: 'Huerto', note: 'Cada casilla a menos de seis pasos da una pieza más.', cost: { rama: 3, fibra: 4, tela: 1 }, layer: 'objeto', solid: 1.6, tones: 4 },
+  { id: 'gallinero', name: 'Gallinero', cat: 'Huerto', note: 'Tres huevos al día.', cost: { tablon: 6, fibra: 6 }, layer: 'objeto', w: 2, solid: 1.1, tones: 4 },
+  { id: 'aspersor', name: 'Molinillo de riego', cat: 'Huerto', note: 'Riega solo todo lo que tenga a tres casillas. Se acabó la regadera.', cost: { hierro: 4, tablon: 4, resina: 2 }, layer: 'objeto', solid: 1.4 },
+  { id: 'cocina', name: 'Cocina de leña', cat: 'Cocina', note: 'Para tortillas, pucheros, pizza y tarta. También asa.', cost: { piedra: 10, tablon: 4, resina: 1 }, layer: 'objeto', w: 2, solid: 1, light: 1, tones: 4 },
+  { id: 'despensa', name: 'Despensa', cat: 'Cocina', note: 'Guarda comida. Si está cerca del fuego, se cocina con lo que haya dentro.', cost: { tablon: 6, tela: 1 }, layer: 'objeto', solid: 1.6, tones: 6 },
+  { id: 'secadero', name: 'Secadero', cat: 'Cocina', note: 'Cuelga hasta cuatro carnes. En un día son cecina, perfecta para viajar.', cost: { rama: 6, fibra: 3 }, layer: 'objeto', w: 2, solid: 1.4 },
+  { id: 'baul', name: 'Baúl', cat: 'Muebles', note: 'Guarda materiales y herramientas. Lo comparten todos los del mundo.', cost: { tablon: 6, resina: 1 }, layer: 'objeto', solid: 0.7, tones: 6 },
   { id: 'hoguera', name: 'Hoguera', cat: 'Campamento', note: 'Da luz, calor y sirve para cocinar.', cost: { piedra: 4, rama: 3 }, layer: 'objeto', solid: 0.45, light: 1 },
   { id: 'tienda', name: 'Tienda', cat: 'Campamento', note: 'Para dormir hasta que amanezca.', cost: { rama: 4, fibra: 4 }, layer: 'objeto', w: 2, d: 2, solid: 1.1, tones: 4 },
   { id: 'mesa', name: 'Mesa de trabajo', cat: 'Campamento', note: 'Aquí se hacen tablones, tela y el pico.', cost: { madera: 3, piedra: 2 }, layer: 'objeto', w: 2, solid: 0.9 },
@@ -49,9 +71,9 @@ export const PIECES: Piece[] = [
   { id: 'maceta', name: 'Maceta', cat: 'Exterior', note: 'Con flores de la terraza.', cost: { piedra: 1, flor: 1 }, layer: 'objeto', solid: 0.6, tones: 6 },
   { id: 'farol', name: 'Farol', cat: 'Exterior', note: 'Se enciende solo cada noche.', cost: { madera: 1, resina: 1 }, layer: 'objeto', solid: 1.8, light: 1 },
   { id: 'antorcha', name: 'Brasero de hierro', cat: 'Exterior', note: 'Mucha luz. Va bien para marcar cuevas.', cost: { hierro: 3, resina: 2 }, layer: 'objeto', solid: 1.2, light: 1 },
-  { id: 'horno', name: 'Horno de barro', cat: 'Exterior', note: 'Cocina y da calor. El barro sale del Cañón Rojo.', cost: { arcilla: 6, piedra: 4 }, layer: 'objeto', solid: 1.3, light: 1 },
+  { id: 'horno', name: 'Horno de barro', cat: 'Cocina', note: 'Cocina y da calor. El barro sale del Cañón Rojo.', cost: { arcilla: 6, piedra: 4 }, layer: 'objeto', solid: 1.3, light: 1 },
   { id: 'setaluz', name: 'Lámpara de setas', cat: 'Muebles', note: 'Luz suave que no se apaga nunca. Con esporas del Bosque de Setas.', cost: { espora: 3, piedra: 1 }, layer: 'objeto', solid: 0.8, light: 1 },
-  { id: 'colmena', name: 'Colmena', cat: 'Exterior', note: 'Da miel cada dos días. La primera sale de Las Praderas.', cost: { tablon: 3, miel: 2 }, layer: 'objeto', solid: 1 },
+  { id: 'colmena', name: 'Colmena', cat: 'Huerto', note: 'Da miel cada dos días. La primera sale de Las Praderas.', cost: { tablon: 3, miel: 2 }, layer: 'objeto', solid: 1 },
   { id: 'estanque', name: 'Estanque de lirios', cat: 'Exterior', note: 'Para lavarse, o para mirar. Los lirios son de Los Mil Lagos.', cost: { piedra: 8, lirio: 3 }, layer: 'objeto', w: 2, d: 2, solid: 0.4 },
   { id: 'muneco', name: 'Muñeco de nieve', cat: 'Exterior', note: 'Con flores de las Tierras Blancas no se derrite.', cost: { flornieve: 3, rama: 2 }, layer: 'objeto', solid: 1.2 },
   { id: 'peana', name: 'Fósil en su peana', cat: 'Muebles', note: 'Como en un museo, pero en casa. El fósil sale del Cañón Rojo.', cost: { fosil: 1, piedra: 3 }, layer: 'objeto', solid: 0.9 },
@@ -59,7 +81,7 @@ export const PIECES: Piece[] = [
   { id: 'concha', name: 'Concha con perla', cat: 'Exterior', note: 'Brilla de noche. La perla es de Los Mil Lagos.', cost: { perla: 1, piedra: 5 }, layer: 'objeto', solid: 0.7, light: 1 },
   { id: 'banco', name: 'Banco', cat: 'Exterior', note: 'Para mirar las nubes.', cost: { tablon: 2 }, layer: 'objeto', w: 2, solid: 0.45, tones: 4 },
   { id: 'valla', name: 'Valla', cat: 'Exterior', note: 'Va en el borde de la casilla.', cost: { rama: 1 }, layer: 'borde', solid: 0.8, tones: 4 },
-  { id: 'bancal', name: 'Bancal', cat: 'Exterior', note: 'Da calabazas cada dos días.', cost: { tablon: 2, fibra: 1 }, layer: 'objeto', w: 2, solid: 0.35 },
+  { id: 'bancal', name: 'Bancal', cat: 'Huerto', note: 'Da calabazas cada dos días, sin regar.', cost: { tablon: 2, fibra: 1 }, layer: 'objeto', w: 2, solid: 0.35 },
   { id: 'tina', name: 'Bañera', cat: 'Muebles', note: 'Para lavarte sin ir hasta el agua.', cost: { tablon: 6, piedra: 4, resina: 1 }, layer: 'objeto', w: 2, solid: 0.6 },
   { id: 'camino', name: 'Camino', cat: 'Exterior', note: 'Losas para marcar por dónde se va.', cost: { piedra: 1 }, layer: 'suelo', tones: 4 },
   { id: 'muro', name: 'Muro de piedra', cat: 'Casa', note: 'Más caro que la madera. Y más bonito.', cost: { piedra: 3 }, layer: 'borde', solid: 2.2, tones: 4 },
@@ -73,7 +95,7 @@ export const PIECES: Piece[] = [
   { id: 'globito', name: 'Globo de adorno', cat: 'Exterior', note: 'De tela, y no va a ninguna parte.', cost: { tela: 8, cuero: 2, fibra: 4 }, layer: 'objeto', solid: 1, tones: 4 },
 ]
 export const PIECE = Object.fromEntries(PIECES.map((p) => [p.id, p])) as Record<PieceId, Piece>
-export const CATS: Cat[] = ['Campamento', 'Casa', 'Muebles', 'Exterior']
+export const CATS: Cat[] = ['Campamento', 'Casa', 'Muebles', 'Huerto', 'Cocina', 'Exterior']
 
 /** Arreglos del mundo: abren caminos o ponen en marcha algo. */
 export type ObraId = 'escalera' | 'plaza' | 'mercado' | 'farolas' | 'molino' | 'derrumbe' | 'puente' | 'faro' | 'pasarela'

@@ -186,7 +186,7 @@ export class Story {
     if (Array.isArray(s.at) && regionOf(s.at[0], s.at[1]) !== regionOf(this.g.pos.x, this.g.pos.z) && missing[0]?.id !== 'cristal') return { needs, missing: [], go: s.at, tip: null }
     if (missing.length && s.id !== 'cuadro') { const q = this.source(missing[0].id); return { needs, missing: piece || tool ? missing : [], go: q.go, tip: q.tip } }
     if (tool && tool.at === 'mesa') return { needs, missing: [], ...this.make(tool.id) }
-    if (s.id === 'cocinar') { const f = this.g.builds.near(['hoguera', 'chimenea', 'horno'], this.g.pos.x, this.g.pos.z, 999), cooked = get().inv.find((k) => (ITEMS[k.id].food ?? 0) > 0.4); if (cooked) return { needs, missing: [], go: null, tip: `Abre la mochila (Tab) y cómete: ${ITEMS[cooked.id].name.toLowerCase()}.` }; const raw = st.inv.some((k) => k.id === 'carne' || k.id === 'pescado'); if (!raw) { const q = this.source('carne'); return { needs, missing: [], go: q.go, tip: q.tip } } return { needs, missing: [], go: f ? centerOf(f) : null, tip: f ? null : 'Haz otra hoguera (B, Campamento).' } }
+    if (s.id === 'cocinar') { const f = this.g.builds.near(['hoguera', 'chimenea', 'horno', 'cocina'], this.g.pos.x, this.g.pos.z, 999), cooked = get().inv.find((k) => (ITEMS[k.id].food ?? 0) > 0.4); if (cooked) return { needs, missing: [], go: null, tip: `Abre la mochila (Tab) y cómete: ${ITEMS[cooked.id].name.toLowerCase()}.` }; const raw = st.inv.some((k) => k.id === 'carne' || k.id === 'pescado'); if (!raw) { const q = this.source('carne'); return { needs, missing: [], go: q.go, tip: q.tip } } return { needs, missing: [], go: f ? centerOf(f) : null, tip: f ? null : 'Haz otra hoguera (B, Campamento).' } }
     const a = s.at; let go: P2 | null = null; if (Array.isArray(a)) go = a; else if (a && a in PIECE) { const b = this.g.builds.near([a as PieceId], this.g.pos.x, this.g.pos.z, 999); if (b) go = centerOf(b) } else if (a) go = this.source(a as ItemId).go
     return { needs, missing: [], go, tip: null }
   }
@@ -230,6 +230,7 @@ export class Story {
         if (g.level >= 6) this.once('caballo', 'Ya sabes tratar a un caballo. Lleva bayas y un lazo, y acércate andando.')
         if (g.horse) this.once('silbar', 'Pulsa G y tu caballo viene.')
         if (w.duo && g.mates().some((m) => m.pos.distanceTo(p) < 1.4)) this.once('duo', 'Si os ponéis juntos y pulsas E, chocáis los cinco. Cada día suma experiencia a los dos.')
+        if (this.step > stepIndex('taller') && s.inv.some((i) => i.id === 'semilla')) this.once('huerto', 'Semillas. Con tierra de huerto y una regadera tendrías comida todos los días. Pulsa B, pestaña Huerto.')
         if (this.step >= stepIndex('taller') && s.inv.some((i) => i.id === 'seta')) this.once('cocina', 'Con esas setas y la hoguera se cena bien. Acércate al fuego y pulsa E.')
       }
     }

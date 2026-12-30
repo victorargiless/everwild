@@ -1,6 +1,14 @@
 # Progreso · versión 0.8.2
 
 
+## 0.15.0 — Huerto, cocina y despensa
+
+- Huerto: tierra que se planta (siete cultivos), se riega con regadera y crece de verdad, también mientras se duerme. Si se seca, espera; no se muere. Barril, espantapájaros, gallinero y molinillo que riega solo.
+- Cocina de leña con siete platos, dos asados más al fuego, secadero para cecina y harina en la mesa.
+- Despensa y baúl compartidos por todos los del mundo. Lo guardado a menos de ocho metros cuenta al cocinar y fabricar. No se quitan con cosas dentro.
+- Mochila de 40 huecos. La hierba ya no asoma por los suelos ni entre lo construido.
+- Probado: reglas (tests/farm.test.ts), recorrido completo en el juego y los tres aspectos. Sin probar en una partida larga: los tiempos y cantidades pueden necesitar ajuste.
+
 ## 0.14.5 — Sonido con mando
 
 - El sonido se enciende también con un botón del mando; antes solo con clic o tecla.

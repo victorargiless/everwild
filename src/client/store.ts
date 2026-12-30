@@ -11,7 +11,7 @@ export type Guide = 'completa' | 'discreta' | 'ninguna'
 export type Style = 'real' | 'pixel' | 'simple'
 export interface Settings { quality: Quality; /** La ha elegido la persona, no el juego. */ picked?: boolean; auto: boolean; vol: Volumes; voice?: boolean; style?: Style; /** Qué botones se enseñan con mando. */ buttons?: 'ps' | 'xbox'; /** Mandos configurados a mano, por su nombre. */ padMap?: Record<string, import('./Pad').PadMap>; guide: Guide }
 export interface Toast { id: number; kind: 'got' | 'note' | 'place' | 'done' | 'level'; text: string; sub?: string; item?: ItemId }
-export type Panel = 'cuaderno' | null | 'pausa' | 'mochila' | 'fabricar' | 'construir' | 'historia' | 'mapa' | 'foto' | 'carta' | 'chat'
+export type Panel = 'cuaderno' | null | 'pausa' | 'mochila' | 'fabricar' | 'construir' | 'historia' | 'mapa' | 'foto' | 'carta' | 'chat' | 'plantar' | 'guardar'
 export interface Ui {
   screen: 'loading' | 'title' | 'game'
   load: number
@@ -28,7 +28,7 @@ export interface Ui {
   plan: { needs: Need[]; missing: { id: ItemId; n: number }[]; tip: string | null } | null
   /** Modo construcción: pieza elegida, color y si cabe donde se apunta. */
   build: { k: PieceId | null; v: number; why: string | null; label: string | null; /** Piezas que pone un solo clic. */ times?: number } | null
-  food: number; clean: number; rest: number; xp: number; st: Stats; seen: ItemId[]
+  food: number; clean: number; rest: number; water: number; xp: number; st: Stats; /** Huerto, despensa o baúl que se está mirando, y contador para repintar cuando cambia algo guardado. */ box: string; rev: number; seen: ItemId[]
   /** Plano de cine y frase de la Brasa en pantalla. */
   cine: { text: string; black: boolean } | null
   sub: { who: string; text: string } | null
@@ -44,7 +44,7 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem('
 
 const touch = matchMedia('(pointer: coarse)').matches
 let state: Ui = {
-  screen: 'loading', load: 0, step: 'Abriendo', gpu: '', pad: '', panel: null, prompt: null, inv: [], toasts: [], chat: [], mates: [], world: null, lost: false, busy: null, error: null, locked: false, touch, hud: true, cine: null, sub: null, plan: null, build: null, food: 1, clean: 1, rest: 1, xp: 0, st: NONE, seen: [], fade: false,
+  screen: 'loading', load: 0, step: 'Abriendo', gpu: '', pad: '', panel: null, prompt: null, inv: [], toasts: [], chat: [], mates: [], world: null, lost: false, busy: null, error: null, locked: false, touch, hud: true, cine: null, sub: null, plan: null, build: null, food: 1, clean: 1, rest: 1, water: 0, box: '', rev: 0, xp: 0, st: NONE, seen: [], fade: false,
   day: 1, hour: 8, breath: 1, look: read('look', DEFAULT_LOOK), name: read('name', ''),
   settings: read('settings', { quality: touch ? 'media' : 'alta', auto: true, vol: { music: 0.6, effects: 0.8, ambient: 0.8 }, guide: 'completa' }),
 }
