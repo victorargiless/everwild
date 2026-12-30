@@ -64,7 +64,7 @@ test('el tejado se levanta aunque falte alguna pared, pero no en un porche ni a 
 })
 
 test('un mundo de la versión anterior se conserva; uno futuro o roto se rechaza', () => {
-  const w = migrate({ v: 1, seed: 5, id: 'x', name: 'Mío', players: { a: { name: 'V', inv: [{ id: 'junco', n: 3 }, { id: 'semilla', n: 1 }] } }, step: 9 })
+  const w = migrate({ v: 1, seed: 5, id: 'x', name: 'Mío', players: { a: { name: 'V', inv: [{ id: 'junco', n: 3 }, { id: 'objetoquitado', n: 1 }] } }, step: 9 })
   assert.equal(w.v, 5); assert.equal(w.step, 0); assert.deepEqual(w.players.a.inv, [{ id: 'fibra', n: 3 }]); assert.throws(() => migrate({ v: 99, seed: 5 })); assert.throws(() => migrate('roto'))
 })
 
